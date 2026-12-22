@@ -79,6 +79,7 @@ type Props = {
   onRevealInTerminal?: (path: string) => void;
   onOpenInSourceControl?: (path: string) => void;
   onOpenGitHistory?: (path: string) => void;
+  onSendToPi?: (path: string) => void;
   pathDropTarget?: TerminalPathDropTarget;
   gitStatus?: GitStatusSnapshot | null;
   /**
@@ -221,12 +222,15 @@ export const FileExplorer = memo(
       onRevealInTerminal,
       onOpenInSourceControl,
       onOpenGitHistory,
+      onSendToPi,
       pathDropTarget,
       gitStatus,
       visible = true,
     },
     ref,
   ) {
+    // Sending moves focus to Pi; the closing menu must not take it back.
+    const sentToPiRef = useRef(false);
     const tree = useFileTree(rootPath, {
       onPathRenamed,
       onPathsDeleted,
@@ -750,6 +754,7 @@ export const FileExplorer = memo(
           onRevealInTerminal={onRevealInTerminal}
           onOpenInSourceControl={onOpenInSourceControl}
           onOpenGitHistory={onOpenGitHistory}
+          onSendToPi={onSendToPi}
         />
 
         {!isSearchActive ? (
@@ -868,7 +873,9 @@ export const FileExplorer = memo(
               key={menuNonce}
               className={COMPACT_CONTENT}
               onCloseAutoFocus={(e) => {
-                if (tree.renaming || tree.pendingCreate) e.preventDefault();
+                if (tree.renaming || tree.pendingCreate || sentToPiRef.current)
+                  e.preventDefault();
+                sentToPiRef.current = false;
               }}
             >
               {menuTarget && menuIsBatch ? (
@@ -922,6 +929,17 @@ export const FileExplorer = memo(
                       onSelect={() => onOpenGitHistory(menuTarget.path)}
                     >
                       Open Git History
+                    </ContextMenuItem>
+                  )}
+                  {onSendToPi && (
+                    <ContextMenuItem
+                      className={COMPACT_ITEM}
+                      onSelect={() => {
+                        sentToPiRef.current = true;
+                        onSendToPi(menuTarget.path);
+                      }}
+                    >
+                      Send to Pi
                     </ContextMenuItem>
                   )}
                   <ContextMenuItem

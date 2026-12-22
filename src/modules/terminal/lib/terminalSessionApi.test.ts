@@ -9,6 +9,7 @@ import {
   disposeSession,
   leafCwd,
   leafGridSelection,
+  pasteIntoPi,
   whenSessionReady,
   writeToSession,
 } from "./terminalSessionApi";
@@ -20,6 +21,7 @@ vi.mock("@/modules/terminal/ghostty/useGhosttyTerminalSession", () => ({
   ghosttyFocusedLeaf: vi.fn(() => null),
   ghosttyLeafHasForegroundProcess: vi.fn(async () => false),
   ghosttyLeafIdForPty: vi.fn(() => null),
+  ghosttyLeafRunsPi: vi.fn(() => false),
   ghosttyCwdForLeaf: vi.fn(() => "/workspace"),
   ghosttyPtyIdForLeaf: vi.fn(() => null),
   ghosttySelectionForLeaf: vi.fn(() => "selected output"),
@@ -50,6 +52,20 @@ describe("terminalSessionApi", () => {
 
   it("returns failure when there is no accepting session", () => {
     expect(writeToSession(8, "data")).toBe(false);
+  });
+
+  it("pastes a Pi reference only into a leaf running Pi", () => {
+    vi.mocked(ghosttySession.pasteIntoGhosttySession).mockReturnValue(true);
+
+    expect(pasteIntoPi(7, "a.ts ")).toBe(false);
+    expect(ghosttySession.pasteIntoGhosttySession).not.toHaveBeenCalled();
+
+    vi.mocked(ghosttySession.ghosttyLeafRunsPi).mockReturnValueOnce(true);
+    expect(pasteIntoPi(7, "a.ts ")).toBe(true);
+    expect(ghosttySession.pasteIntoGhosttySession).toHaveBeenCalledWith(
+      7,
+      "a.ts ",
+    );
   });
 
   it("routes cwd and grid selection to the owning Ghostty model", () => {

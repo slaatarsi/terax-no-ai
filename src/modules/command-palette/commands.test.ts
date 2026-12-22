@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Tab } from "@/modules/tabs";
 import {
   type CommandPaletteActionContext,
@@ -33,6 +33,9 @@ function baseContext(
     openNewPrivate: noop,
     openNewEditor: noop,
     openNewPreview: noop,
+    openPi: noop,
+    resumePi: noop,
+    sendToPi: noop,
     openGitGraph: noop,
     toggleSourceControl: noop,
     closeActiveTabOrPane: noop,
@@ -98,5 +101,45 @@ describe("createCommandItems", () => {
       "spaces.switch.sp1",
     );
     expect(reason).toBe("Current space");
+  });
+
+  it("enables Send to Pi only on an editor tab", () => {
+    const sendToPi = vi.fn();
+    const editorTab = { ...terminalTab(1), kind: "editor" } as unknown as Tab;
+    const item = createCommandItems(
+      baseContext({ tabs: [editorTab], sendToPi }),
+    ).find((i) => i.id === "pi.send");
+
+    expect(item).toMatchObject({ title: "Send to Pi", shortcutId: "pi.send" });
+    expect(item?.disabledReason).toBeUndefined();
+    item?.run();
+    expect(sendToPi).toHaveBeenCalledOnce();
+
+    expect(reasonById({}, "pi.send")).toBe("No editor tab");
+  });
+
+  it("offers opening Pi and resuming a Pi session", () => {
+    const openPi = vi.fn();
+    const resumePi = vi.fn();
+    const items = createCommandItems(baseContext({ openPi, resumePi }));
+    const open = items.find((i) => i.id === "pi.open");
+    const resume = items.find((i) => i.id === "pi.resume");
+
+    expect(open).toMatchObject({
+      title: "Open Pi",
+      group: "Tabs",
+      shortcutId: "pi.open",
+    });
+    expect(resume).toMatchObject({
+      title: "Resume Pi session",
+      group: "Tabs",
+    });
+
+    open?.run();
+    expect(openPi).toHaveBeenCalledOnce();
+    expect(resumePi).not.toHaveBeenCalled();
+    resume?.run();
+    expect(resumePi).toHaveBeenCalledOnce();
+    expect(openPi).toHaveBeenCalledOnce();
   });
 });

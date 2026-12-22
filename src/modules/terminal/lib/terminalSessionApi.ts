@@ -6,6 +6,7 @@ import {
   ghosttyFocusedLeaf,
   ghosttyLeafHasForegroundProcess,
   ghosttyLeafIdForPty,
+  ghosttyLeafRunsPi,
   ghosttyCwdForLeaf,
   ghosttyPtyIdForLeaf,
   ghosttySelectionForLeaf,
@@ -54,6 +55,15 @@ export function interruptLeaf(leafId: number): void {
 
 export function pasteIntoSession(leafId: number, text: string): boolean {
   return pasteIntoGhosttySession(leafId, text);
+}
+
+export function isLeafRunningPi(leafId: number): boolean {
+  return ghosttyLeafRunsPi(leafId);
+}
+
+/** Pasted text would run as commands in e.g. vim, so only Pi may receive it. */
+export function pasteIntoPi(leafId: number, text: string): boolean {
+  return isLeafRunningPi(leafId) && pasteIntoSession(leafId, text);
 }
 
 export function leafCwd(leafId: number): string | null {
