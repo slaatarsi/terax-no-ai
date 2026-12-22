@@ -10,6 +10,7 @@ import type {
   PiRecord,
   PiResponse,
   PiSessionState,
+  PiSessionStats,
   PiTextContent,
   PiToolResult,
   PiToolResultMessage,
@@ -76,6 +77,7 @@ export type PiConversation = {
   sessionName: string | null;
   model: string | null;
   thinkingLevel: string | null;
+  stats: PiSessionStats | null;
   dialogs: PiDialogRequest[];
   statusTexts: Record<string, string>;
   widgets: Record<string, PiWidget>;
@@ -103,6 +105,7 @@ export const initialConversation: PiConversation = {
   sessionName: null,
   model: null,
   thinkingLevel: null,
+  stats: null,
   dialogs: [],
   statusTexts: {},
   widgets: {},
@@ -412,6 +415,21 @@ function applyResponse(
       sessionName: data.sessionName ?? null,
       model: data.model ? (data.model.name ?? data.model.id) : null,
       thinkingLevel: data.thinkingLevel,
+    };
+  }
+  if (response.command === "get_session_stats") {
+    return { ...state, stats: response.data as PiSessionStats };
+  }
+  if (response.command === "new_session") {
+    if ((response.data as { cancelled: boolean }).cancelled) return state;
+    return {
+      ...state,
+      items: [],
+      tools: {},
+      steering: [],
+      followUp: [],
+      sessionName: null,
+      stats: null,
     };
   }
   return state;

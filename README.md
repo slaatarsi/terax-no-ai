@@ -29,7 +29,7 @@ Built with Tauri 2, Rust, `portable-pty`, libghostty-vt WASM, React 19, and Type
 
 ## Pi tab
 
-A Pi tab is an optional graphical view of the Pi you installed. Terax runs it as a separate process with `pi --mode rpc` and shows its messages, tool calls, and questions. Models, keys, and settings stay in Pi. Open a tab from the Pi menu or the command palette, or choose **Resume in Pi tab...** to continue an earlier session of the current folder.
+A Pi tab is an optional graphical view of the Pi you installed. Terax runs it as a separate process with `pi --mode rpc` and shows its messages, tool calls, and questions. Models, keys, and settings stay in Pi. Open a tab from the Pi menu or the command palette, or choose **Resume in Pi tab...** to continue an earlier session of the current folder. In the prompt box, type `/` for commands, prompts, and skills, or `@` for files and folders. Of Pi's built-in commands, only `/model`, `/new`, `/compact`, and `/name` work in a Pi tab.
 
 Limits:
 

@@ -5,7 +5,7 @@ import type {
   PiToolRun,
   PiUserItem,
 } from "./conversation";
-import type { PiCommand, PiResponseData } from "./protocol";
+import type { PiCommand, PiResponseData, PiSessionStats } from "./protocol";
 
 export type PiPromptBlock = {
   id: number;
@@ -131,6 +131,94 @@ export function promptKeyAction(
   if (event.key === "Enter" && !event.shiftKey) return "send";
   if (event.key === "Escape" && running) return "stop";
   return null;
+}
+
+/** `complete`: the draft already holds the selected command, so Enter sends. */
+export function suggestionKeyAction(
+  event: PromptKey,
+  complete: boolean,
+): "next" | "previous" | "accept" | "close" | null {
+  if (isComposing(event) || event.shiftKey) return null;
+  switch (event.key) {
+    case "ArrowDown":
+      return "next";
+    case "ArrowUp":
+      return "previous";
+    case "Tab":
+      return "accept";
+    case "Enter":
+      return complete ? null : "accept";
+    case "Escape":
+      return "close";
+    default:
+      return null;
+  }
+}
+
+function formatTokens(count: number): string {
+  if (count < 1000) return String(count);
+  if (count < 10_000) return `${(count / 1000).toFixed(1)}k`;
+  if (count < 1_000_000) return `${Math.round(count / 1000)}k`;
+  return `${(count / 1_000_000).toFixed(1)}M`;
+}
+
+export type PiUsageLevel = "ok" | "warning" | "critical";
+
+export function usageLevel(percent: number): PiUsageLevel {
+  if (percent >= 90) return "critical";
+  return percent >= 70 ? "warning" : "ok";
+}
+
+export type PiUsagePart = { label: string; text: string; level?: PiUsageLevel };
+
+/** Set by the pi-claude-subscription-connector extension. */
+const ACCOUNT_USAGE_KEY = "0-claude-max";
+
+/**
+ * Splits out the percentages of the account usage. Other status texts stay
+ * whole: their percentages may count what is left instead of what is used.
+ */
+export function statusParts(
+  key: string,
+  text: string,
+): { text: string; level?: PiUsageLevel }[] {
+  if (key !== ACCOUNT_USAGE_KEY) return [{ text }];
+  return text
+    .split(/(\d+%)/)
+    .filter(Boolean)
+    .map((part) =>
+      /^\d+%$/.test(part)
+        ? { text: part, level: usageLevel(Number.parseInt(part, 10)) }
+        : { text: part },
+    );
+}
+
+/** The same figures, in the same order, as Pi's own footer. */
+export function usageParts({
+  tokens,
+  cost,
+  contextUsage,
+}: PiSessionStats): PiUsagePart[] {
+  const parts: PiUsagePart[] = [];
+  const add = (label: string, prefix: string, count: number) => {
+    if (count) parts.push({ label, text: prefix + formatTokens(count) });
+  };
+  add("Input tokens", "↑", tokens.input);
+  add("Output tokens", "↓", tokens.output);
+  add("Cache read tokens", "R", tokens.cacheRead);
+  add("Cache write tokens", "W", tokens.cacheWrite);
+  if (cost)
+    parts.push({ label: "Cost at API prices", text: `$${cost.toFixed(3)}` });
+  if (contextUsage) {
+    const { percent, contextWindow } = contextUsage;
+    const used = percent === null ? "?" : `${percent.toFixed(1)}%`;
+    parts.push({
+      label: "Context used",
+      text: `${used}/${formatTokens(contextWindow)}`,
+      level: percent === null ? undefined : usageLevel(percent),
+    });
+  }
+  return parts;
 }
 
 export function restoreDraft(texts: string[], draft: string): string {

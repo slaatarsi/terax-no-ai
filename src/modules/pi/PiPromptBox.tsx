@@ -2,31 +2,52 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { PiConversation } from "./lib/conversation";
 import {
+  acceptSuggestion,
+  findToken,
+  type PiSuggestion,
+} from "./lib/suggestions";
+import { usePiSuggestions } from "./lib/usePiSuggestions";
+import {
   errorText,
+  type PiRequest,
   type PiStopResult,
   promptCommand,
   promptKeyAction,
   restoreDraft,
+  suggestionKeyAction,
 } from "./lib/view";
+import { PiSuggestionList } from "./PiSuggestionList";
 
 type Props = {
   status: PiConversation["status"];
+  cwd: string;
   visible: boolean;
   /** A dialog above the box takes the focus. */
   dialogOpen: boolean;
   editorText: PiConversation["editorText"];
+  onRequest: PiRequest;
   onSend: (text: string) => Promise<void>;
   onStop: (onAbortError: (error: string) => void) => Promise<PiStopResult>;
 };
 
 export function PiPromptBox({
   status,
+  cwd,
   visible,
   dialogOpen,
   editorText,
+  onRequest,
   onSend,
   onStop,
 }: Props) {
@@ -35,6 +56,50 @@ export function PiPromptBox({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const running = status === "running";
   const canSend = promptCommand(draft, status) !== null;
+
+  const listId = useId();
+  const [cursor, setCursor] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const [selection, setSelection] = useState({ key: "", index: 0 });
+  const token = useMemo(
+    () => (focused && canSend ? findToken(draft, cursor) : null),
+    [focused, canSend, draft, cursor],
+  );
+  const { items, stale } = usePiSuggestions(token, cwd, onRequest);
+  const tokenKey = token && `${token.kind}:${token.from}`;
+  const open = token !== null && items.length > 0 && dismissed !== tokenKey;
+  // A new query starts at the best match again.
+  const queryKey = `${tokenKey}:${token?.query}`;
+  const selected =
+    selection.key === queryKey
+      ? Math.min(selection.index, items.length - 1)
+      : 0;
+
+  useEffect(() => {
+    if (tokenKey === null) setDismissed(null);
+  }, [tokenKey]);
+
+  const nextCursorRef = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the cursor can only move once the new draft is in the box
+  useLayoutEffect(() => {
+    if (nextCursorRef.current === null) return;
+    inputRef.current?.setSelectionRange(
+      nextCursorRef.current,
+      nextCursorRef.current,
+    );
+    nextCursorRef.current = null;
+  }, [draft]);
+
+  const accept = (item: PiSuggestion) => {
+    if (!token || stale) return;
+    const next = acceptSuggestion(draft, token, item);
+    // An accepted model is complete; its list would only stay in the way.
+    if (token.kind === "model") setDismissed(tokenKey);
+    nextCursorRef.current = next.cursor;
+    setDraft(next.draft);
+    setCursor(next.cursor);
+  };
 
   const wasVisibleRef = useRef(false);
   useEffect(() => {
@@ -71,6 +136,23 @@ export function PiPromptBox({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (open) {
+      const item = items[selected];
+      const complete =
+        token.kind === "command" && item.label === `/${token.query}`;
+      const listAction = suggestionKeyAction(event.nativeEvent, complete);
+      if (listAction) {
+        event.preventDefault();
+        if (listAction === "accept") accept(item);
+        else if (listAction === "close") setDismissed(tokenKey);
+        else {
+          const step = listAction === "next" ? 1 : -1;
+          const index = (selected + step + items.length) % items.length;
+          setSelection({ key: queryKey, index });
+        }
+        return;
+      }
+    }
     const action = promptKeyAction(event.nativeEvent, running);
     if (!action) return;
     event.preventDefault();
@@ -87,15 +169,32 @@ export function PiPromptBox({
           {error}
         </p>
       )}
-      <div className="flex items-end gap-2">
+      <div className="relative flex items-end gap-2">
+        {open && (
+          <PiSuggestionList
+            id={listId}
+            items={items}
+            selected={selected}
+            onAccept={accept}
+          />
+        )}
         <Textarea
           ref={inputRef}
           rows={1}
           aria-label="Prompt"
+          aria-autocomplete="list"
+          aria-controls={open ? listId : undefined}
+          aria-activedescendant={open ? `${listId}-${selected}` : undefined}
           placeholder={running ? "Steer Pi, or press Escape to stop" : "Ask Pi"}
           className="max-h-48 min-h-8 rounded-lg px-3 py-1.5"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setCursor(event.target.selectionStart);
+          }}
+          onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}
         />
         {running && (

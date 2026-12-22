@@ -1,7 +1,7 @@
+import { PiLogoIcon } from "@/components/piLogoIcon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
-import { PiIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -11,10 +11,21 @@ import { PiOpenFileContext, resolveToolPath } from "./lib/openFile";
 import type { PiDialogRequest } from "./lib/protocol";
 import { reportPiTabSession } from "./lib/sessions";
 import { type PiSessionView, usePiSession } from "./lib/usePiSession";
-import { newAlerts } from "./lib/view";
+import {
+  newAlerts,
+  type PiUsageLevel,
+  statusParts,
+  usageParts,
+} from "./lib/view";
 import { PiConversationView } from "./PiConversationView";
 import { PiDialog } from "./PiDialog";
 import { PiPromptBox } from "./PiPromptBox";
+
+const USAGE_COLORS: Record<PiUsageLevel, string> = {
+  ok: "text-emerald-600 dark:text-emerald-400",
+  warning: "text-amber-600 dark:text-amber-400",
+  critical: "text-destructive",
+};
 
 type Props = {
   tabId: number;
@@ -39,7 +50,7 @@ export function PiPane({
   onTitle,
   onOpenFile,
 }: Props) {
-  const { send, stop, restart, answer, ...session } = usePiSession({
+  const { request, send, stop, restart, answer, ...session } = usePiSession({
     profile,
     sessionId,
     cwd,
@@ -47,9 +58,13 @@ export function PiPane({
   const onTitleRef = useRef(onTitle);
   onTitleRef.current = onTitle;
   const { sessionName, dialogs, notifications } = session.conversation;
+  const namedRef = useRef(false);
   useEffect(() => {
     if (sessionName) onTitleRef.current(sessionName);
-  }, [sessionName]);
+    // `/new` leaves a named session for one without a name.
+    else if (namedRef.current) onTitleRef.current(profile ?? "Pi");
+    namedRef.current = sessionName !== null;
+  }, [sessionName, profile]);
 
   const openSessionId = session.conversation.sessionId;
   useEffect(() => {
@@ -90,6 +105,7 @@ export function PiPane({
         profile={profile}
         cwd={cwd}
         visible={visible}
+        onRequest={request}
         onSend={send}
         onStop={stop}
         onRestart={restart}
@@ -101,7 +117,10 @@ export function PiPane({
 
 type ViewProps = PiSessionView &
   Pick<Props, "profile" | "cwd" | "visible"> &
-  Pick<ComponentProps<typeof PiPromptBox>, "onSend" | "onStop"> & {
+  Pick<
+    ComponentProps<typeof PiPromptBox>,
+    "onRequest" | "onSend" | "onStop"
+  > & {
     onRestart: () => void;
     onAnswer: (id: string, answer: PiDialogAnswer) => void;
   };
@@ -112,12 +131,14 @@ export function PiPaneView({
   profile,
   cwd,
   visible,
+  onRequest,
   onSend,
   onStop,
   onRestart,
   onAnswer,
 }: ViewProps) {
-  const { model, thinkingLevel, dialogs } = conversation;
+  const { model, thinkingLevel, dialogs, stats } = conversation;
+  const usage = stats ? usageParts(stats) : [];
   const dialog: PiDialogRequest | undefined = dialogs[0];
   const widgets = Object.entries(conversation.widgets);
   const folder = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
@@ -132,7 +153,7 @@ export function PiPaneView({
       )}
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-1.5 text-[11px] text-muted-foreground">
-        <HugeiconsIcon icon={PiIcon} size={12} className="shrink-0" />
+        <HugeiconsIcon icon={PiLogoIcon} size={12} className="shrink-0" />
         <span className="truncate text-foreground" title={cwd}>
           {folder}
         </span>
@@ -161,17 +182,38 @@ export function PiPaneView({
       )}
       <PiPromptBox
         status={conversation.status}
+        cwd={cwd}
         visible={visible}
         dialogOpen={dialog !== undefined}
         editorText={conversation.editorText}
+        onRequest={onRequest}
         onSend={onSend}
         onStop={onStop}
       />
       <Widgets widgets={widgets} placement="belowEditor" />
-      {statusTexts.length > 0 && (
+      {(usage.length > 0 || statusTexts.length > 0) && (
         <footer className="flex shrink-0 flex-wrap gap-x-3 px-4 pb-2 text-[11px] text-muted-foreground">
+          {usage.map(({ label, text, level }) => (
+            <span
+              key={label}
+              title={label}
+              className={cn("tabular-nums", level && USAGE_COLORS[level])}
+            >
+              {text}
+            </span>
+          ))}
           {statusTexts.map(([key, text]) => (
-            <span key={key}>{text}</span>
+            <span key={key} className="tabular-nums">
+              {statusParts(key, text).map((part, index) => (
+                <span
+                  // biome-ignore lint/suspicious/noArrayIndexKey: the parts have no identity of their own
+                  key={index}
+                  className={part.level && USAGE_COLORS[part.level]}
+                >
+                  {part.text}
+                </span>
+              ))}
+            </span>
           ))}
         </footer>
       )}

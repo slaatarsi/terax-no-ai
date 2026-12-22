@@ -71,6 +71,31 @@ export type PiSessionState = {
   sessionName?: string;
 };
 
+export type PiModel = { provider: string; id: string; name?: string };
+
+export type PiCommandInfo = {
+  name: string;
+  description?: string;
+  /** `builtin` is added by Terax; Pi does not report its own. */
+  source: "extension" | "prompt" | "skill" | "builtin";
+};
+
+export type PiSessionStats = {
+  tokens: {
+    input: number;
+    output: number;
+    cacheRead: number;
+    cacheWrite: number;
+  };
+  cost: number;
+  /** The numbers are null when unknown, e.g. right after a compaction. */
+  contextUsage?: {
+    tokens: number | null;
+    contextWindow: number;
+    percent: number | null;
+  };
+};
+
 export type PiDialogRequest = {
   type: "extension_ui_request";
   id: string;
@@ -178,7 +203,14 @@ export type PiCommand =
   | { type: "abort" }
   | { type: "clear_queue" }
   | { type: "get_state" }
-  | { type: "get_messages" };
+  | { type: "get_messages" }
+  | { type: "get_session_stats" }
+  | { type: "get_commands" }
+  | { type: "get_available_models" }
+  | { type: "set_model"; provider: string; modelId: string }
+  | { type: "set_session_name"; name: string }
+  | { type: "new_session" }
+  | { type: "compact"; customInstructions?: string };
 
 export type PiResponseData = {
   prompt: { disposition: "started" | "queued" | "handled" };
@@ -186,4 +218,11 @@ export type PiResponseData = {
   clear_queue: { steering: string[]; followUp: string[] };
   get_state: PiSessionState;
   get_messages: { messages: PiMessage[] };
+  get_session_stats: PiSessionStats;
+  get_commands: { commands: PiCommandInfo[] };
+  get_available_models: { models: PiModel[] };
+  set_model: PiModel;
+  set_session_name: undefined;
+  new_session: { cancelled: boolean };
+  compact: unknown;
 };
