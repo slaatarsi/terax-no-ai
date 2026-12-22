@@ -13,6 +13,8 @@ This version of **Terax** is forked from [crynta/terax-ai](https://github.com/cr
 
 The focus is simple: **a terminal, a folder explorer, and Git tracking**. There is no built-in AI chat, agent orchestration, provider configuration, AI autocomplete, or voice input. Ordinary CLI programs can still be run manually in the terminal.
 
+If you have installed the [Pi](https://pi.dev) coding agent yourself, Terax can open it in a terminal or show it in an optional [Pi tab](#pi-tab). Terax still ships no AI, provider settings, or API keys.
+
 Existing conversations, saved provider settings, credentials, and external agent configurations from earlier installations are not loaded or deleted. Previously installed external hooks are not automatically uninstalled.
 
 ## Features
@@ -24,6 +26,18 @@ Existing conversations, saved provider settings, credentials, and external agent
 - **Platforms:** macOS, Linux, Windows, and WSL workspace support. Platform and installer validation limits are documented in the [release-readiness guide](docs/architecture/ghostty-release-readiness.md).
 
 Built with Tauri 2, Rust, `portable-pty`, libghostty-vt WASM, React 19, and TypeScript. WebGPU is the default terminal renderer, with a WebGL fallback. No telemetry or Terax account is required.
+
+## Pi tab
+
+A Pi tab is an optional graphical view of the Pi you installed. Terax runs it as a separate process with `pi --mode rpc` and shows its messages, tool calls, and questions. Models, keys, and settings stay in Pi. Open a tab from the Pi menu or the command palette, or choose **Resume in Pi tab...** to continue an earlier session of the current folder.
+
+Limits:
+
+- Pi tabs are not available in WSL workspaces.
+- Custom screens from Pi extensions are not shown. Use Pi in a terminal for those.
+- Pi tabs are not restored after Terax restarts. Resume the session instead.
+- A project not yet trusted in Pi loads without its project resources until you run Pi there once in a terminal.
+- Do not open one session in two places: two Pi processes writing to it can damage the session file. Terax switches to a Pi tab that already has the session, but it cannot detect a Pi running in a terminal.
 
 ## Screenshots
 

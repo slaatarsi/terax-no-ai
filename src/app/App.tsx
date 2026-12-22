@@ -28,6 +28,7 @@ import {
   type SearchTarget,
 } from "@/modules/header";
 import { setLspNavigator } from "@/modules/lsp";
+import { findPiSessionTab, PiSessionPicker } from "@/modules/pi";
 import type { PreviewPaneHandle } from "@/modules/preview";
 import { openSettingsWindow } from "@/modules/settings/openSettingsWindow";
 import { usePreferencesStore } from "@/modules/settings/preferences";
@@ -157,6 +158,7 @@ export default function App() {
     openFileTab,
     pinTab,
     newPreviewTab,
+    openPiTab,
     newMarkdownTab,
     setMarkdownView,
     setOverrideLanguage,
@@ -539,6 +541,27 @@ export default function App() {
     () => void launchInNewTab("pi --resume"),
     [launchInNewTab],
   );
+
+  const piTabDisabledReason =
+    workspaceEnv.kind !== "local"
+      ? "Not available in WSL"
+      : inheritedCwdForNewTab()
+        ? undefined
+        : "No workspace folder";
+
+  const openNewPiTab = useCallback(
+    (profile: string | null) => {
+      const cwd = inheritedCwdForNewTab();
+      if (cwd) openPiTab({ cwd, profile, sessionId: null });
+    },
+    [openPiTab, inheritedCwdForNewTab],
+  );
+
+  const [piPicker, setPiPicker] = useState({ open: false, cwd: "" });
+  const pickPiSession = useCallback(() => {
+    const cwd = inheritedCwdForNewTab();
+    if (cwd) setPiPicker({ open: true, cwd });
+  }, [inheritedCwdForNewTab]);
 
   // Shared by sends made while Pi is still starting, so they open only one.
   const startingPiRef = useRef<Promise<number | null> | null>(null);
@@ -1038,6 +1061,11 @@ export default function App() {
     [updateTab],
   );
 
+  const handlePiTitle = useCallback(
+    (id: number, title: string) => updateTab(id, { title }),
+    [updateTab],
+  );
+
   const searchTarget = useMemo<SearchTarget>(() => {
     if (isTerminalTab && activeLeafId !== null && activeSearchAddon)
       return {
@@ -1135,6 +1163,12 @@ export default function App() {
     [setActiveId],
   );
 
+  const resumePiSession = (sessionId: string) => {
+    const openTabId = findPiSessionTab(tabsRef.current, sessionId);
+    if (openTabId !== undefined) jumpToTab(openTabId);
+    else openPiTab({ cwd: piPicker.cwd, profile: null, sessionId });
+  };
+
   const spaceSwitcher = (
     <SpaceSwitcher
       open={switcherOpen}
@@ -1166,7 +1200,10 @@ export default function App() {
             openNewEditor: () => setNewEditorOpen(true),
             openNewPreview: () => openPreviewTab(""),
             openPi,
+            openPiTab: () => openNewPiTab(null),
+            piTabDisabledReason,
             resumePi,
+            resumePiTab: pickPiSession,
             sendToPi: sendEditorToPi,
             openGitGraph: openGitGraphFromContext,
             toggleSourceControl,
@@ -1198,7 +1235,10 @@ export default function App() {
       openNewPrivateTab,
       openPreviewTab,
       openPi,
+      openNewPiTab,
+      piTabDisabledReason,
       resumePi,
+      pickPiSession,
       sendEditorToPi,
       openGitGraphFromContext,
       toggleSourceControl,
@@ -1424,6 +1464,9 @@ export default function App() {
               onToggleSidebar={toggleSidebar}
               onOpenCommandPalette={() => openCommandPalette("commands")}
               onLaunchPi={launchInNewTab}
+              onOpenPiTab={openNewPiTab}
+              onResumePiTab={pickPiSession}
+              piTabDisabled={piTabDisabledReason !== undefined}
               onOpenSettings={() => void openSettingsWindow()}
               spaceSwitcher={spaceSwitcher}
               searchTarget={searchTarget}
@@ -1469,6 +1512,9 @@ export default function App() {
                         onOpenCommitFile={openCommitFileDiffTab}
                         onGitHistorySearchHandle={setGitHistoryHandle}
                         onSetMarkdownView={setMarkdownView}
+                        home={home}
+                        onPiTitle={handlePiTitle}
+                        onOpenPiFile={openFileTab}
                       />
                     </div>
 
@@ -1521,6 +1567,13 @@ export default function App() {
             workspaceRoot={explorerRoot}
             onOpenContentHit={openContentHit}
             insertCommand={insertHistoryCommand}
+          />
+
+          <PiSessionPicker
+            open={piPicker.open}
+            onOpenChange={(open) => setPiPicker((prev) => ({ ...prev, open }))}
+            cwd={piPicker.cwd}
+            onSelect={resumePiSession}
           />
 
           <NewEditorDialog

@@ -6,7 +6,11 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuPortal,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -15,9 +19,17 @@ import { loadPiProfiles } from "./lib/piProfiles";
 
 type Props = {
   onLaunch: (command: string) => void;
+  onOpenTab: (profile: string | null) => void;
+  onResumeTab: () => void;
+  tabDisabled: boolean;
 };
 
-export function PiMenu({ onLaunch }: Props) {
+export function PiMenu({
+  onLaunch,
+  onOpenTab,
+  onResumeTab,
+  tabDisabled,
+}: Props) {
   const [profiles, setProfiles] = useState<string[]>([]);
 
   return (
@@ -47,6 +59,32 @@ export function PiMenu({ onLaunch }: Props) {
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => onLaunch("pi --resume")}>
             Resume session
+          </DropdownMenuItem>
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger
+              disabled={tabDisabled}
+              className="data-disabled:pointer-events-none data-disabled:opacity-50"
+            >
+              Open as Pi tab
+            </DropdownMenuSubTrigger>
+            <DropdownMenuPortal>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem onSelect={() => onOpenTab(null)}>
+                  Pi
+                </DropdownMenuItem>
+                {profiles.map((profile) => (
+                  <DropdownMenuItem
+                    key={profile}
+                    onSelect={() => onOpenTab(profile)}
+                  >
+                    {profile}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuPortal>
+          </DropdownMenuSub>
+          <DropdownMenuItem disabled={tabDisabled} onSelect={onResumeTab}>
+            Resume in Pi tab...
           </DropdownMenuItem>
         </DropdownMenuGroup>
         {profiles.length > 0 && (

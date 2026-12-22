@@ -48,6 +48,10 @@ type Props = {
   onToggleSidebar: () => void;
   onOpenCommandPalette: () => void;
   onLaunchPi: (command: string) => void;
+  /** Open Pi in its own tab; `null` means no profile. */
+  onOpenPiTab: (profile: string | null) => void;
+  onResumePiTab: () => void;
+  piTabDisabled: boolean;
   onOpenSettings: () => void;
   spaceSwitcher: ReactNode;
   searchTarget: SearchTarget;
@@ -76,6 +80,9 @@ export function Header({
   onToggleSidebar,
   onOpenCommandPalette,
   onLaunchPi,
+  onOpenPiTab,
+  onResumePiTab,
+  piTabDisabled,
   onOpenSettings,
   spaceSwitcher,
   searchTarget,
@@ -136,7 +143,12 @@ export function Header({
           <HugeiconsIcon icon={CommandIcon} size={14} strokeWidth={1.75} />
         </Button>
 
-        <PiMenu onLaunch={onLaunchPi} />
+        <PiMenu
+          onLaunch={onLaunchPi}
+          onOpenTab={onOpenPiTab}
+          onResumeTab={onResumePiTab}
+          tabDisabled={piTabDisabled}
+        />
       </div>
 
       {!IS_MAC && (

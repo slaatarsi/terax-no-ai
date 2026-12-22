@@ -1,0 +1,241 @@
+import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+import { PiIcon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
+import { type ComponentProps, useCallback, useEffect, useRef } from "react";
+import { toast } from "sonner";
+import type { PiWidget } from "./lib/conversation";
+import type { PiDialogAnswer } from "./lib/dialogs";
+import { PiOpenFileContext, resolveToolPath } from "./lib/openFile";
+import type { PiDialogRequest } from "./lib/protocol";
+import { reportPiTabSession } from "./lib/sessions";
+import { type PiSessionView, usePiSession } from "./lib/usePiSession";
+import { newAlerts } from "./lib/view";
+import { PiConversationView } from "./PiConversationView";
+import { PiDialog } from "./PiDialog";
+import { PiPromptBox } from "./PiPromptBox";
+
+type Props = {
+  tabId: number;
+  profile: string | null;
+  sessionId: string | null;
+  cwd: string;
+  title: string;
+  home: string | null;
+  visible: boolean;
+  onTitle: (title: string) => void;
+  onOpenFile: (path: string) => void;
+};
+
+export function PiPane({
+  tabId,
+  profile,
+  sessionId,
+  cwd,
+  title,
+  home,
+  visible,
+  onTitle,
+  onOpenFile,
+}: Props) {
+  const { send, stop, restart, answer, ...session } = usePiSession({
+    profile,
+    sessionId,
+    cwd,
+  });
+  const onTitleRef = useRef(onTitle);
+  onTitleRef.current = onTitle;
+  const { sessionName, dialogs, notifications } = session.conversation;
+  useEffect(() => {
+    if (sessionName) onTitleRef.current(sessionName);
+  }, [sessionName]);
+
+  const openSessionId = session.conversation.sessionId;
+  useEffect(() => {
+    if (openSessionId) reportPiTabSession(tabId, openSessionId);
+  }, [tabId, openSessionId]);
+
+  const needsAnswer = dialogs.length > 0 && !visible;
+  useEffect(() => {
+    if (!needsAnswer) return;
+    // Pi waits until it is answered, so the toast does too.
+    const id = toast(`${title} needs an answer`, { duration: Infinity });
+    return () => {
+      toast.dismiss(id);
+    };
+  }, [needsAnswer, title]);
+
+  const lastNotificationRef = useRef<string>(undefined);
+  useEffect(() => {
+    for (const { level, text } of newAlerts(
+      notifications,
+      lastNotificationRef.current,
+    )) {
+      if (level === "error") toast.error(text);
+      else toast.warning(text);
+    }
+    lastNotificationRef.current = notifications[notifications.length - 1]?.id;
+  }, [notifications]);
+
+  const openFile = useCallback(
+    (path: string) => onOpenFile(resolveToolPath(path, cwd, home)),
+    [onOpenFile, cwd, home],
+  );
+
+  return (
+    <PiOpenFileContext value={openFile}>
+      <PiPaneView
+        {...session}
+        profile={profile}
+        cwd={cwd}
+        visible={visible}
+        onSend={send}
+        onStop={stop}
+        onRestart={restart}
+        onAnswer={answer}
+      />
+    </PiOpenFileContext>
+  );
+}
+
+type ViewProps = PiSessionView &
+  Pick<Props, "profile" | "cwd" | "visible"> &
+  Pick<ComponentProps<typeof PiPromptBox>, "onSend" | "onStop"> & {
+    onRestart: () => void;
+    onAnswer: (id: string, answer: PiDialogAnswer) => void;
+  };
+
+export function PiPaneView({
+  conversation,
+  startError,
+  profile,
+  cwd,
+  visible,
+  onSend,
+  onStop,
+  onRestart,
+  onAnswer,
+}: ViewProps) {
+  const { model, thinkingLevel, dialogs } = conversation;
+  const dialog: PiDialogRequest | undefined = dialogs[0];
+  const widgets = Object.entries(conversation.widgets);
+  const folder = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
+  const statusTexts = Object.entries(conversation.statusTexts).filter(
+    ([, text]) => text.trim(),
+  );
+  return (
+    <div
+      className={cn(
+        "flex h-full w-full flex-col overflow-hidden bg-background",
+        !visible && "pointer-events-none",
+      )}
+    >
+      <header className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-1.5 text-[11px] text-muted-foreground">
+        <HugeiconsIcon icon={PiIcon} size={12} className="shrink-0" />
+        <span className="truncate text-foreground" title={cwd}>
+          {folder}
+        </span>
+        <span className="shrink-0">{profile ?? "pi"}</span>
+        {model && <span className="truncate">{model}</span>}
+        {thinkingLevel && (
+          <span className="shrink-0">Thinking: {thinkingLevel}</span>
+        )}
+      </header>
+      <PiConversationView conversation={conversation}>
+        <SessionState
+          conversation={conversation}
+          startError={startError}
+          onRestart={onRestart}
+        />
+      </PiConversationView>
+      <Widgets widgets={widgets} placement="aboveEditor" />
+      {dialog && (
+        <PiDialog
+          key={dialog.id}
+          dialog={dialog}
+          visible={visible}
+          waiting={dialogs.length - 1}
+          onAnswer={(answer) => onAnswer(dialog.id, answer)}
+        />
+      )}
+      <PiPromptBox
+        status={conversation.status}
+        visible={visible}
+        dialogOpen={dialog !== undefined}
+        editorText={conversation.editorText}
+        onSend={onSend}
+        onStop={onStop}
+      />
+      <Widgets widgets={widgets} placement="belowEditor" />
+      {statusTexts.length > 0 && (
+        <footer className="flex shrink-0 flex-wrap gap-x-3 px-4 pb-2 text-[11px] text-muted-foreground">
+          {statusTexts.map(([key, text]) => (
+            <span key={key}>{text}</span>
+          ))}
+        </footer>
+      )}
+    </div>
+  );
+}
+
+function Widgets({
+  widgets,
+  placement,
+}: {
+  widgets: [string, PiWidget][];
+  placement: PiWidget["placement"];
+}) {
+  return widgets
+    .filter(([, widget]) => widget.placement === placement)
+    .map(([key, { lines }]) => (
+      <pre
+        key={key}
+        className="max-h-40 shrink-0 overflow-auto px-4 py-1.5 text-xs whitespace-pre-wrap text-muted-foreground select-text [overflow-wrap:anywhere]"
+      >
+        {lines.join("\n")}
+      </pre>
+    ));
+}
+
+function SessionState({
+  conversation: { status, exit, items },
+  startError,
+  onRestart,
+}: PiSessionView & { onRestart: () => void }) {
+  if (exit || startError !== null) {
+    const heading = exit
+      ? `Pi exited${exit.code === null ? "" : ` (code ${exit.code})`}`
+      : "Pi could not start";
+    const detail = exit ? exit.stderrTail : startError;
+    return (
+      <div role="alert" className="flex flex-col items-start gap-2 px-4 py-3">
+        <p className="text-sm font-medium">{heading}</p>
+        {detail && (
+          <pre className="max-h-48 w-full overflow-auto text-xs whitespace-pre-wrap text-destructive select-text [overflow-wrap:anywhere]">
+            {detail}
+          </pre>
+        )}
+        <Button size="xs" variant="outline" onClick={onRestart}>
+          Restart
+        </Button>
+      </div>
+    );
+  }
+  if (status === "starting") {
+    return (
+      <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+        <Spinner className="size-3" />
+        Starting Pi
+      </p>
+    );
+  }
+  if (status === "idle" && items.length === 0) {
+    return (
+      <p className="px-4 py-3 text-sm text-muted-foreground">
+        Ask Pi something about this project.
+      </p>
+    );
+  }
+  return null;
+}

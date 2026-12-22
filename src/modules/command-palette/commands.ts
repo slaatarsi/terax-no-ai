@@ -44,7 +44,10 @@ export type CommandPaletteActionContext = {
   openNewEditor: () => void;
   openNewPreview: () => void;
   openPi: () => void;
+  openPiTab: () => void;
+  piTabDisabledReason: string | undefined;
   resumePi: () => void;
+  resumePiTab: () => void;
   sendToPi: () => void;
   openGitGraph: () => void;
   toggleSourceControl: () => void;
@@ -197,12 +200,30 @@ export function createCommandItems(
       run: ctx.openPi,
     },
     {
+      id: "pi.newTab",
+      title: "New Pi tab",
+      group: "Tabs",
+      keywords: ["pi", "agent", "chat", "graphical"],
+      icon: PiLogoIcon,
+      disabledReason: ctx.piTabDisabledReason,
+      run: ctx.openPiTab,
+    },
+    {
       id: "pi.resume",
       title: "Resume Pi session",
       group: "Tabs",
       keywords: ["pi", "agent", "chat", "history", "continue"],
       icon: PiLogoIcon,
       run: ctx.resumePi,
+    },
+    {
+      id: "pi.resumeTab",
+      title: "Resume in Pi tab...",
+      group: "Tabs",
+      keywords: ["pi", "agent", "chat", "session", "history", "continue"],
+      icon: PiLogoIcon,
+      disabledReason: ctx.piTabDisabledReason,
+      run: ctx.resumePiTab,
     },
     {
       id: "pi.send",

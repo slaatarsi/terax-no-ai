@@ -1,0 +1,217 @@
+import { renderToString } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import {
+  initialConversation,
+  type PiConversation,
+  type PiToolRun,
+} from "./lib/conversation";
+import { PiPane, PiPaneView } from "./PiPane";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: vi.fn() }));
+vi.mock("@/modules/workspace", () => ({ currentWorkspaceEnv: vi.fn() }));
+vi.mock("@/modules/markdown/markdown-code", () => ({ MarkdownCode: "code" }));
+
+function render(
+  conversation: Partial<PiConversation>,
+  startError: string | null = null,
+) {
+  const html = renderToString(
+    <PiPaneView
+      conversation={{ ...initialConversation, ...conversation }}
+      startError={startError}
+      profile={null}
+      cwd="C:/work/project"
+      visible
+      onSend={vi.fn()}
+      onStop={vi.fn()}
+      onRestart={vi.fn()}
+      onAnswer={vi.fn()}
+    />,
+  );
+  return html.replace(/<!-- -->/g, "");
+}
+
+const bash: PiToolRun = {
+  id: "t1",
+  name: "bash",
+  args: { command: "ls -la" },
+  running: false,
+  partialResult: null,
+  result: null,
+  isError: false,
+  durationMs: 5,
+};
+
+const talk: Partial<PiConversation> = {
+  status: "running",
+  model: "Some Model",
+  thinkingLevel: "medium",
+  statusTexts: { ext: "ext ready" },
+  tools: { t1: bash },
+  items: [
+    { kind: "user", id: 1, text: "List the files" },
+    {
+      kind: "assistant",
+      id: 2,
+      blocks: [
+        { type: "thinking", text: "secret reasoning" },
+        { type: "text", text: "Here is **bold** text" },
+        { type: "toolCall", id: "t1", name: "bash", args: bash.args },
+      ],
+      streaming: false,
+      stopReason: "toolUse",
+      error: null,
+    },
+  ],
+};
+
+it("starts in the starting state with a labelled conversation", () => {
+  const html = renderToString(
+    <PiPane
+      tabId={1}
+      profile="pi-work"
+      sessionId={null}
+      cwd="C:\work\project"
+      visible
+      title="Pi"
+      home={null}
+      onTitle={vi.fn()}
+      onOpenFile={vi.fn()}
+    />,
+  );
+  expect(html).toContain("Starting Pi");
+  expect(html).toContain('aria-label="Pi conversation"');
+  expect(html).toContain("pi-work");
+  expect(html).toContain(">project<");
+});
+
+it("shows an empty conversation", () => {
+  const html = render({ status: "idle" });
+  expect(html).toContain("Ask Pi something");
+  expect(html).not.toContain('aria-label="Stop Pi"');
+});
+
+it("shows text as Markdown, thinking collapsed and tools as a row", () => {
+  const html = render(talk);
+  for (const text of [
+    "List the files",
+    ">bold<",
+    "Thinking",
+    "bash",
+    "ls -la",
+    'aria-label="Done"',
+    'aria-label="Send prompt"',
+    'aria-label="Stop Pi"',
+    "Some Model",
+    "Thinking: medium",
+    "ext ready",
+  ])
+    expect(html).toContain(text);
+  expect(html).not.toContain("secret reasoning");
+});
+
+it("shows running and failed tools", () => {
+  const withRun = (patch: Partial<PiToolRun>) =>
+    render({ ...talk, tools: { t1: { ...bash, ...patch } } });
+  expect(withRun({ running: true })).toContain('aria-label="Running"');
+  expect(withRun({ isError: true })).toContain('aria-label="Failed"');
+});
+
+it("shows queued prompts", () => {
+  const html = render({ ...talk, steering: ["Also count them"] });
+  expect(html).toContain('aria-label="Queued prompts"');
+  expect(html).toContain("Also count them");
+});
+
+it("shows the exit code, the error output and a restart button", () => {
+  const html = render({
+    ...talk,
+    status: "exited",
+    exit: { code: 3, stderrTail: "boom" },
+  });
+  for (const text of [
+    "Pi exited (code 3)",
+    "boom",
+    "Restart",
+    "List the files",
+  ])
+    expect(html).toContain(text);
+});
+
+it("shows why Pi could not start", () => {
+  const html = render({}, "Profile pi-x not found");
+  expect(html).toContain("Pi could not start");
+  expect(html).toContain("Profile pi-x not found");
+  expect(html).toContain("Restart");
+  expect(html).not.toContain("Starting Pi");
+});
+
+it("renders the output of a failed tool, expanded, as plain text", () => {
+  const html = render({
+    ...talk,
+    tools: {
+      t1: {
+        ...bash,
+        isError: true,
+        result: {
+          content: [
+            { type: "text", text: "<script>alert(1)</script><b>x</b>" },
+          ],
+        },
+      },
+    },
+  });
+  expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;&lt;b&gt;x");
+  expect(html).not.toContain("<script>");
+  expect(html).toContain('aria-label="Command"');
+});
+
+it("keeps a finished tool collapsed", () => {
+  const html = render({
+    ...talk,
+    tools: {
+      t1: { ...bash, result: { content: [{ type: "text", text: "a.txt" }] } },
+    },
+  });
+  expect(html).toContain('aria-expanded="false"');
+  expect(html).not.toContain("a.txt");
+});
+
+it("shows the first of two dialogs", () => {
+  const html = render({
+    status: "running",
+    dialogs: [
+      {
+        type: "extension_ui_request",
+        id: "a",
+        method: "select",
+        title: "Allow <b>it</b>?",
+        options: ["Allow", "Block"],
+      },
+      {
+        type: "extension_ui_request",
+        id: "b",
+        method: "input",
+        title: "Second question",
+      },
+    ],
+  });
+  expect(html).toContain('role="dialog"');
+  expect(html).toContain("Allow &lt;b&gt;it&lt;/b&gt;?");
+  expect(html).toContain("Block");
+  expect(html).toContain("1 more");
+  expect(html).not.toContain("Second question");
+});
+
+it("shows widgets above and below the prompt box", () => {
+  const html = render({
+    status: "idle",
+    widgets: {
+      low: { lines: ["below 1", "below 2"], placement: "belowEditor" },
+      high: { lines: ["above"], placement: "aboveEditor" },
+    },
+  });
+  const box = html.indexOf('aria-label="Prompt"');
+  expect(html.indexOf("above")).toBeLessThan(box);
+  expect(html.indexOf("below 1\nbelow 2")).toBeGreaterThan(box);
+});

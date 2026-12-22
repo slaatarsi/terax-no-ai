@@ -1,0 +1,612 @@
+import type {
+  PiAssistantContent,
+  PiAssistantDelta,
+  PiAssistantMessage,
+  PiDialogRequest,
+  PiExitInfo,
+  PiImageContent,
+  PiMessage,
+  PiNotifyLevel,
+  PiRecord,
+  PiResponse,
+  PiSessionState,
+  PiTextContent,
+  PiToolResult,
+  PiToolResultMessage,
+  PiUiRequest,
+  PiWidgetPlacement,
+} from "./protocol";
+
+export type PiBlock =
+  | { type: "text"; text: string }
+  | { type: "thinking"; text: string }
+  /** `args` is null until the call has been streamed completely. */
+  | { type: "toolCall"; id: string; name: string; args: unknown };
+
+export type PiUserItem = { kind: "user"; id: number; text: string };
+
+export type PiAssistantItem = {
+  kind: "assistant";
+  id: number;
+  blocks: PiBlock[];
+  streaming: boolean;
+  stopReason: string | null;
+  error: string | null;
+};
+
+export type PiNoticeItem = {
+  kind: "notice";
+  id: number;
+  notice: "error" | "compaction" | "retry";
+  status: "active" | "done" | "failed";
+  text: string;
+};
+
+export type PiItem = PiUserItem | PiAssistantItem | PiNoticeItem;
+
+export type PiToolRun = {
+  id: string;
+  name: string;
+  args: unknown;
+  running: boolean;
+  partialResult: PiToolResult | null;
+  result: PiToolResult | null;
+  isError: boolean;
+  durationMs: number | null;
+};
+
+export type PiWidget = { lines: string[]; placement: PiWidgetPlacement };
+
+export type PiNotification = {
+  id: string;
+  level: PiNotifyLevel;
+  text: string;
+};
+
+export type PiConversation = {
+  status: "starting" | "idle" | "running" | "exited";
+  exit: PiExitInfo | null;
+  items: PiItem[];
+  nextItemId: number;
+  /** A tool call has no entry until it starts running. */
+  tools: Record<string, PiToolRun>;
+  steering: string[];
+  followUp: string[];
+  sessionId: string | null;
+  sessionName: string | null;
+  model: string | null;
+  thinkingLevel: string | null;
+  dialogs: PiDialogRequest[];
+  statusTexts: Record<string, string>;
+  widgets: Record<string, PiWidget>;
+  /** The latest text an extension wants in the prompt box. */
+  editorText: { text: string } | null;
+  /** The most recent ones only. */
+  notifications: PiNotification[];
+};
+
+export type PiConversationEvent =
+  | PiRecord
+  | ({ type: "client_exit" } & PiExitInfo)
+  /** The dialog was answered, or Pi resolved it by its own timeout. */
+  | { type: "client_dialog_closed"; id: string };
+
+export const initialConversation: PiConversation = {
+  status: "starting",
+  exit: null,
+  items: [],
+  nextItemId: 1,
+  tools: {},
+  steering: [],
+  followUp: [],
+  sessionId: null,
+  sessionName: null,
+  model: null,
+  thinkingLevel: null,
+  dialogs: [],
+  statusTexts: {},
+  widgets: {},
+  editorText: null,
+  notifications: [],
+};
+
+const MAX_NOTIFICATIONS = 50;
+
+const ESC = String.fromCharCode(27);
+const BEL = String.fromCharCode(7);
+const ANSI = new RegExp(
+  [
+    `${ESC}\\[[0-?]*[ -/]*[@-~]`,
+    `${ESC}[\\]PX^_][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`,
+    `${ESC}[ -/]*[0-~]`,
+  ].join("|"),
+  "g",
+);
+
+export function stripAnsi(text: string): string {
+  return text.replace(ANSI, "");
+}
+
+function contentText(
+  content: string | (PiTextContent | PiImageContent)[],
+): string {
+  if (typeof content === "string") return content;
+  return content
+    .map((part) => (part.type === "text" ? part.text : "[image]"))
+    .join("\n");
+}
+
+function toBlock(content: PiAssistantContent): PiBlock {
+  switch (content.type) {
+    case "text":
+      return { type: "text", text: content.text };
+    case "thinking":
+      return { type: "thinking", text: content.thinking };
+    case "toolCall":
+      return {
+        type: "toolCall",
+        id: content.id,
+        name: content.name,
+        args: content.arguments,
+      };
+  }
+}
+
+function assistantItem(
+  id: number,
+  message: PiAssistantMessage,
+  streaming: boolean,
+): PiAssistantItem {
+  return {
+    kind: "assistant",
+    id,
+    blocks: message.content.map(toBlock),
+    streaming,
+    stopReason: streaming ? null : message.stopReason,
+    error: message.errorMessage ?? null,
+  };
+}
+
+function toItem(id: number, message: PiMessage): PiItem | null {
+  switch (message.role) {
+    case "user":
+      return { kind: "user", id, text: contentText(message.content) };
+    case "assistant":
+      return assistantItem(id, message, false);
+    case "compactionSummary":
+      return {
+        kind: "notice",
+        id,
+        notice: "compaction",
+        status: "done",
+        text: message.summary,
+      };
+    default:
+      return null;
+  }
+}
+
+function findLastIndex<T>(list: T[], match: (value: T) => boolean): number {
+  let index = list.length - 1;
+  while (index >= 0 && !match(list[index])) index--;
+  return index;
+}
+
+function toolCallArgs(items: PiItem[], toolCallId: string): unknown {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.kind !== "assistant") continue;
+    for (const block of item.blocks) {
+      if (block.type === "toolCall" && block.id === toolCallId) {
+        return block.args;
+      }
+    }
+  }
+  return null;
+}
+
+function finishedRun(
+  message: PiToolResultMessage,
+  items: PiItem[],
+  previous: PiToolRun | undefined,
+): PiToolRun {
+  return {
+    id: message.toolCallId,
+    name: message.toolName,
+    args: previous ? previous.args : toolCallArgs(items, message.toolCallId),
+    running: false,
+    partialResult: null,
+    result: { content: message.content, details: message.details },
+    isError: message.isError,
+    durationMs: previous?.durationMs ?? null,
+  };
+}
+
+function replaceAt<T>(list: T[], index: number, value: T): T[] {
+  const next = list.slice();
+  next[index] = value;
+  return next;
+}
+
+function appendItem(
+  state: PiConversation,
+  create: (id: number) => PiItem | null,
+): PiConversation {
+  const item = create(state.nextItemId);
+  if (!item) return state;
+  return {
+    ...state,
+    items: [...state.items, item],
+    nextItemId: state.nextItemId + 1,
+  };
+}
+
+function setTool(state: PiConversation, run: PiToolRun): PiConversation {
+  return { ...state, tools: { ...state.tools, [run.id]: run } };
+}
+
+/** Updates the active notice of this kind, or adds one. */
+function putNotice(
+  state: PiConversation,
+  notice: PiNoticeItem["notice"],
+  status: PiNoticeItem["status"],
+  text: string,
+): PiConversation {
+  const index = activeNotice(state, notice);
+  if (index < 0) {
+    return appendItem(state, (id) => ({
+      kind: "notice",
+      id,
+      notice,
+      status,
+      text,
+    }));
+  }
+  const { id } = state.items[index];
+  const item: PiNoticeItem = { kind: "notice", id, notice, status, text };
+  return { ...state, items: replaceAt(state.items, index, item) };
+}
+
+function activeNotice(
+  state: PiConversation,
+  notice: PiNoticeItem["notice"],
+): number {
+  return findLastIndex(
+    state.items,
+    (item) =>
+      item.kind === "notice" &&
+      item.notice === notice &&
+      item.status === "active",
+  );
+}
+
+function finishRetry(state: PiConversation): PiConversation {
+  const item = state.items[activeNotice(state, "retry")];
+  return item?.kind === "notice"
+    ? putNotice(state, "retry", "done", item.text)
+    : state;
+}
+
+function streamingIndex(items: PiItem[]): number {
+  return findLastIndex(
+    items,
+    (item) => item.kind === "assistant" && item.streaming,
+  );
+}
+
+function nextBlock(
+  block: PiBlock | undefined,
+  delta: PiAssistantDelta,
+): PiBlock | null {
+  switch (delta.type) {
+    case "text_start":
+      return { type: "text", text: "" };
+    case "thinking_start":
+      return { type: "thinking", text: "" };
+    case "text_delta":
+    case "thinking_delta": {
+      const type = delta.type === "text_delta" ? "text" : "thinking";
+      const text = block?.type === type ? block.text : "";
+      return { type, text: text + delta.delta };
+    }
+    case "text_end":
+      return { type: "text", text: delta.content };
+    case "thinking_end":
+      return { type: "thinking", text: delta.content };
+    case "toolcall_start":
+      return {
+        type: "toolCall",
+        id: delta.id,
+        name: delta.toolName,
+        args: null,
+      };
+    case "toolcall_end":
+      return toBlock(delta.toolCall);
+    default:
+      return null;
+  }
+}
+
+function applyDelta(
+  state: PiConversation,
+  delta: PiAssistantDelta,
+): PiConversation {
+  const index = streamingIndex(state.items);
+  const item = state.items[index];
+  if (item?.kind !== "assistant") return state;
+  // A gap would leave holes in the block list; message_end repairs it.
+  if (delta.contentIndex > item.blocks.length) return state;
+  const block = nextBlock(item.blocks[delta.contentIndex], delta);
+  if (!block) return state;
+  return {
+    ...state,
+    items: replaceAt(state.items, index, {
+      ...item,
+      blocks: replaceAt(item.blocks, delta.contentIndex, block),
+    }),
+  };
+}
+
+function endMessage(state: PiConversation, message: PiMessage): PiConversation {
+  if (message.role === "toolResult") {
+    const previous = state.tools[message.toolCallId];
+    return setTool(state, finishedRun(message, state.items, previous));
+  }
+  if (message.role === "assistant") {
+    const index = streamingIndex(state.items);
+    if (index >= 0) {
+      const item = assistantItem(state.items[index].id, message, false);
+      return { ...state, items: replaceAt(state.items, index, item) };
+    }
+  }
+  return appendItem(state, (id) => toItem(id, message));
+}
+
+function loadMessages(
+  state: PiConversation,
+  messages: PiMessage[],
+): PiConversation {
+  const items: PiItem[] = [];
+  const tools: Record<string, PiToolRun> = {};
+  let nextItemId = state.nextItemId;
+  for (const message of messages) {
+    if (message.role === "toolResult") {
+      tools[message.toolCallId] = finishedRun(message, items, undefined);
+      continue;
+    }
+    const item = toItem(nextItemId, message);
+    if (!item) continue;
+    items.push(item);
+    nextItemId++;
+  }
+  // get_messages holds neither notices nor the message still being streamed.
+  const kept = state.items.filter((item) =>
+    item.kind === "notice"
+      ? item.notice !== "compaction" || item.status === "active"
+      : item.kind === "assistant" && item.streaming,
+  );
+  return {
+    ...state,
+    items: [...items, ...kept],
+    nextItemId,
+    tools: { ...tools, ...state.tools },
+  };
+}
+
+function applyResponse(
+  state: PiConversation,
+  response: PiResponse,
+): PiConversation {
+  if (!response.success) return state;
+  if (response.command === "get_messages") {
+    const { messages } = response.data as { messages: PiMessage[] };
+    return loadMessages(state, messages);
+  }
+  if (response.command === "get_state") {
+    const data = response.data as PiSessionState;
+    const ready = data.isStreaming ? "running" : "idle";
+    return {
+      ...state,
+      status: state.status === "starting" ? ready : state.status,
+      sessionId: data.sessionId,
+      sessionName: data.sessionName ?? null,
+      model: data.model ? (data.model.name ?? data.model.id) : null,
+      thinkingLevel: data.thinkingLevel,
+    };
+  }
+  return state;
+}
+
+function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const { [key]: _removed, ...rest } = record;
+  return rest;
+}
+
+function applyUiRequest(
+  state: PiConversation,
+  request: PiUiRequest,
+): PiConversation {
+  switch (request.method) {
+    case "select":
+    case "confirm":
+    case "input":
+    case "editor":
+      return { ...state, dialogs: [...state.dialogs, request] };
+    case "notify": {
+      const notification: PiNotification = {
+        id: request.id,
+        level: request.notifyType ?? "info",
+        text: stripAnsi(request.message),
+      };
+      return {
+        ...state,
+        notifications: [...state.notifications, notification].slice(
+          -MAX_NOTIFICATIONS,
+        ),
+      };
+    }
+    case "setStatus": {
+      const { statusKey: key, statusText } = request;
+      const text = statusText == null ? undefined : stripAnsi(statusText);
+      if (state.statusTexts[key] === text) return state;
+      return {
+        ...state,
+        statusTexts:
+          text === undefined
+            ? without(state.statusTexts, key)
+            : { ...state.statusTexts, [key]: text },
+      };
+    }
+    case "setWidget": {
+      const { widgetKey: key, widgetLines, widgetPlacement } = request;
+      if (!widgetLines) {
+        return { ...state, widgets: without(state.widgets, key) };
+      }
+      const widget: PiWidget = {
+        lines: widgetLines.map(stripAnsi),
+        placement: widgetPlacement ?? "aboveEditor",
+      };
+      return { ...state, widgets: { ...state.widgets, [key]: widget } };
+    }
+    case "set_editor_text":
+      // A new object each time: the same text can be set again.
+      return { ...state, editorText: { text: request.text } };
+    default:
+      return state;
+  }
+}
+
+/** Nothing can finish after an exit, so nothing may stay in progress. */
+function applyExit(state: PiConversation, exit: PiExitInfo): PiConversation {
+  return {
+    ...state,
+    status: "exited",
+    exit,
+    dialogs: [],
+    items: state.items.map((item) => {
+      if (item.kind === "assistant" && item.streaming) {
+        return { ...item, streaming: false };
+      }
+      if (item.kind === "notice" && item.status === "active") {
+        return { ...item, status: "failed" };
+      }
+      return item;
+    }),
+    tools: Object.fromEntries(
+      Object.entries(state.tools).map(([id, run]) => [
+        id,
+        run.running ? { ...run, running: false, isError: true } : run,
+      ]),
+    ),
+  };
+}
+
+export function reduceConversation(
+  state: PiConversation,
+  event: PiConversationEvent,
+): PiConversation {
+  switch (event.type) {
+    case "response":
+      return applyResponse(state, event);
+    case "extension_ui_request":
+      return applyUiRequest(state, event);
+    case "client_dialog_closed":
+      return {
+        ...state,
+        dialogs: state.dialogs.filter((dialog) => dialog.id !== event.id),
+      };
+    case "client_exit":
+      return applyExit(state, {
+        code: event.code,
+        stderrTail: event.stderrTail,
+      });
+    case "agent_start":
+      return { ...state, status: "running" };
+    case "agent_settled":
+      return { ...state, status: "idle" };
+    case "message_start": {
+      const { message } = event;
+      if (message.role !== "assistant") return state;
+      return appendItem(state, (id) => assistantItem(id, message, true));
+    }
+    case "message_update":
+      return applyDelta(state, event.assistantMessageEvent);
+    case "message_end":
+      return endMessage(state, event.message);
+    case "tool_execution_start":
+    case "tool_execution_update":
+      return setTool(state, {
+        id: event.toolCallId,
+        name: event.toolName,
+        args: event.args,
+        running: true,
+        partialResult:
+          event.type === "tool_execution_update" ? event.partialResult : null,
+        result: null,
+        isError: false,
+        durationMs: null,
+      });
+    case "tool_execution_end": {
+      const previous = state.tools[event.toolCallId];
+      return setTool(state, {
+        id: event.toolCallId,
+        name: event.toolName,
+        args: previous
+          ? previous.args
+          : toolCallArgs(state.items, event.toolCallId),
+        running: false,
+        partialResult: null,
+        result: event.result,
+        isError: event.isError,
+        durationMs: event.durationMs ?? null,
+      });
+    }
+    case "queue_update":
+      return { ...state, steering: event.steering, followUp: event.followUp };
+    case "session_info_changed":
+      return { ...state, sessionName: event.name ?? null };
+    case "thinking_level_changed":
+      return { ...state, thinkingLevel: event.level };
+    case "compaction_start":
+      return putNotice(state, "compaction", "active", "");
+    case "compaction_end":
+      return event.result
+        ? putNotice(state, "compaction", "done", event.result.summary)
+        : putNotice(
+            state,
+            "compaction",
+            "failed",
+            event.aborted
+              ? "Compaction cancelled"
+              : (event.errorMessage ?? "Compaction failed"),
+          );
+    case "auto_retry_start":
+    case "summarization_retry_scheduled":
+      return putNotice(
+        state,
+        "retry",
+        "active",
+        `Retry ${event.attempt} of ${event.maxAttempts}: ${event.errorMessage}`,
+      );
+    case "auto_retry_end":
+      return event.success
+        ? finishRetry(state)
+        : putNotice(
+            state,
+            "retry",
+            "failed",
+            event.finalError ?? "Retry failed",
+          );
+    case "summarization_retry_finished":
+      return finishRetry(state);
+    case "extension_error":
+      return putNotice(
+        state,
+        "error",
+        "failed",
+        `${event.extensionPath}: ${event.error}`,
+      );
+    default:
+      return state;
+  }
+}
