@@ -1,16 +1,18 @@
-import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import { EditorStack, GitDiffStack } from "@/modules/editor";
 import { GitHistoryStack } from "@/modules/git-history";
 import { MarkdownStack } from "@/modules/markdown";
+import { PiStack } from "@/modules/pi";
 import { PreviewStack } from "@/modules/preview";
 import type { Tab } from "@/modules/tabs";
 import { TerminalStack } from "@/modules/terminal";
+import type { ComponentProps } from "react";
 
 type TerminalStackProps = ComponentProps<typeof TerminalStack>;
 type EditorStackProps = ComponentProps<typeof EditorStack>;
 type PreviewStackProps = ComponentProps<typeof PreviewStack>;
 type GitHistoryStackProps = ComponentProps<typeof GitHistoryStack>;
+type PiStackProps = ComponentProps<typeof PiStack>;
 
 type Props = {
   tabs: Tab[];
@@ -29,6 +31,9 @@ type Props = {
   onOpenCommitFile: GitHistoryStackProps["onOpenCommitFile"];
   onGitHistorySearchHandle: GitHistoryStackProps["onSearchHandle"];
   onSetMarkdownView: EditorStackProps["onSetMarkdownView"];
+  home: PiStackProps["home"];
+  onPiTitle: PiStackProps["onTitle"];
+  onOpenPiFile: PiStackProps["onOpenFile"];
 };
 
 const LAYER = "absolute inset-0";
@@ -58,6 +63,9 @@ export function WorkspaceSurface({
   onOpenCommitFile,
   onGitHistorySearchHandle,
   onSetMarkdownView,
+  home,
+  onPiTitle,
+  onOpenPiFile,
 }: Props) {
   const kind = activeTab?.kind;
   const isTerminalTab = kind === "terminal";
@@ -66,6 +74,7 @@ export function WorkspaceSurface({
   const isMarkdownTab = kind === "markdown";
   const isGitDiffTab = kind === "git-diff" || kind === "git-commit-file";
   const isGitHistoryTab = kind === "git-history";
+  const isPiTab = kind === "pi";
 
   return (
     <div className="relative h-full min-h-0">
@@ -139,6 +148,18 @@ export function WorkspaceSurface({
           activeId={activeId}
           onOpenCommitFile={onOpenCommitFile}
           onSearchHandle={onGitHistorySearchHandle}
+        />
+      </div>
+      <div
+        className={cn(LAYER, !isPiTab && "invisible pointer-events-none")}
+        aria-hidden={!isPiTab}
+      >
+        <PiStack
+          tabs={tabs}
+          activeId={activeId}
+          home={home}
+          onTitle={onPiTitle}
+          onOpenFile={onOpenPiFile}
         />
       </div>
     </div>

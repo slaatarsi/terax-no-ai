@@ -5,7 +5,6 @@ import type { Tab } from "@/modules/tabs";
 import { TabBar } from "@/modules/tabs";
 import {
   CommandIcon,
-  PiIcon,
   Settings01Icon,
   SidebarLeftIcon,
 } from "@hugeicons/core-free-icons";
@@ -17,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { PiMenu } from "./PiMenu";
 import {
   SearchInline,
   type SearchInlineHandle,
@@ -47,7 +47,11 @@ type Props = {
   onOverrideLanguage?: (id: number, lang: string | null) => void;
   onToggleSidebar: () => void;
   onOpenCommandPalette: () => void;
-  onOpenPi: () => void;
+  onLaunchPi: (command: string) => void;
+  /** Open Pi in its own tab; `null` means no profile. */
+  onOpenPiTab: (profile: string | null) => void;
+  onResumePiTab: () => void;
+  piTabDisabled: boolean;
   onOpenSettings: () => void;
   spaceSwitcher: ReactNode;
   searchTarget: SearchTarget;
@@ -75,7 +79,10 @@ export function Header({
   onOverrideLanguage,
   onToggleSidebar,
   onOpenCommandPalette,
-  onOpenPi,
+  onLaunchPi,
+  onOpenPiTab,
+  onResumePiTab,
+  piTabDisabled,
   onOpenSettings,
   spaceSwitcher,
   searchTarget,
@@ -136,15 +143,12 @@ export function Header({
           <HugeiconsIcon icon={CommandIcon} size={14} strokeWidth={1.75} />
         </Button>
 
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          onClick={onOpenPi}
-          title="Open Pi"
-          className="shrink-0 gap-1.5 rounded-md px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-        >
-          <HugeiconsIcon icon={PiIcon} size={14} strokeWidth={1.75} />
-        </Button>
+        <PiMenu
+          onLaunch={onLaunchPi}
+          onOpenTab={onOpenPiTab}
+          onResumeTab={onResumePiTab}
+          tabDisabled={piTabDisabled}
+        />
       </div>
 
       {!IS_MAC && (

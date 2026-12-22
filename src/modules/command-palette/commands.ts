@@ -1,3 +1,4 @@
+import { PiLogoIcon } from "@/components/piLogoIcon";
 import type { SearchTarget } from "@/modules/header";
 import { MAX_PANES_PER_TAB, type Tab } from "@/modules/tabs";
 import { leafIds } from "@/modules/terminal";
@@ -12,7 +13,6 @@ import {
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
   PaintBoardIcon,
-  PiIcon,
   Search01Icon,
   Settings01Icon,
   SidebarLeftIcon,
@@ -44,7 +44,10 @@ export type CommandPaletteActionContext = {
   openNewEditor: () => void;
   openNewPreview: () => void;
   openPi: () => void;
+  openPiTab: () => void;
+  piTabDisabledReason: string | undefined;
   resumePi: () => void;
+  resumePiTab: () => void;
   sendToPi: () => void;
   openGitGraph: () => void;
   toggleSourceControl: () => void;
@@ -192,24 +195,42 @@ export function createCommandItems(
       title: "Open Pi",
       group: "Tabs",
       keywords: ["pi", "agent", "terminal"],
-      icon: PiIcon,
+      icon: PiLogoIcon,
       shortcutId: "pi.open",
       run: ctx.openPi,
+    },
+    {
+      id: "pi.newTab",
+      title: "New Pi tab",
+      group: "Tabs",
+      keywords: ["pi", "agent", "chat", "graphical"],
+      icon: PiLogoIcon,
+      disabledReason: ctx.piTabDisabledReason,
+      run: ctx.openPiTab,
     },
     {
       id: "pi.resume",
       title: "Resume Pi session",
       group: "Tabs",
       keywords: ["pi", "agent", "chat", "history", "continue"],
-      icon: PiIcon,
+      icon: PiLogoIcon,
       run: ctx.resumePi,
+    },
+    {
+      id: "pi.resumeTab",
+      title: "Resume in Pi tab...",
+      group: "Tabs",
+      keywords: ["pi", "agent", "chat", "session", "history", "continue"],
+      icon: PiLogoIcon,
+      disabledReason: ctx.piTabDisabledReason,
+      run: ctx.resumePiTab,
     },
     {
       id: "pi.send",
       title: "Send to Pi",
       group: "Tabs",
       keywords: ["pi", "agent", "file", "selection", "lines", "reference"],
-      icon: PiIcon,
+      icon: PiLogoIcon,
       shortcutId: "pi.send",
       disabledReason:
         activeTab?.kind === "editor" ? undefined : "No editor tab",

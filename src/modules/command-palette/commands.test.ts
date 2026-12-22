@@ -34,7 +34,10 @@ function baseContext(
     openNewEditor: noop,
     openNewPreview: noop,
     openPi: noop,
+    openPiTab: noop,
+    piTabDisabledReason: undefined,
     resumePi: noop,
+    resumePiTab: noop,
     sendToPi: noop,
     openGitGraph: noop,
     toggleSourceControl: noop,
@@ -116,6 +119,39 @@ describe("createCommandItems", () => {
     expect(sendToPi).toHaveBeenCalledOnce();
 
     expect(reasonById({}, "pi.send")).toBe("No editor tab");
+  });
+
+  it("opens a Pi tab unless a reason disables it", () => {
+    const openPiTab = vi.fn();
+    const item = createCommandItems(baseContext({ openPiTab })).find(
+      (i) => i.id === "pi.newTab",
+    );
+    expect(item).toMatchObject({ title: "New Pi tab", group: "Tabs" });
+    expect(item?.disabledReason).toBeUndefined();
+    item?.run();
+    expect(openPiTab).toHaveBeenCalledOnce();
+
+    expect(
+      reasonById({ piTabDisabledReason: "Not available in WSL" }, "pi.newTab"),
+    ).toBe("Not available in WSL");
+  });
+
+  it("resumes in a Pi tab unless a reason disables it", () => {
+    const resumePiTab = vi.fn();
+    const item = createCommandItems(baseContext({ resumePiTab })).find(
+      (i) => i.id === "pi.resumeTab",
+    );
+    expect(item).toMatchObject({ title: "Resume in Pi tab...", group: "Tabs" });
+    expect(item?.disabledReason).toBeUndefined();
+    item?.run();
+    expect(resumePiTab).toHaveBeenCalledOnce();
+
+    expect(
+      reasonById(
+        { piTabDisabledReason: "Not available in WSL" },
+        "pi.resumeTab",
+      ),
+    ).toBe("Not available in WSL");
   });
 
   it("offers opening Pi and resuming a Pi session", () => {

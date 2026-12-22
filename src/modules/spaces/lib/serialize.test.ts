@@ -41,6 +41,15 @@ describe("serializeTabs", () => {
         preview: true,
       },
       {
+        id: 6,
+        kind: "pi",
+        spaceId: "s1",
+        title: "Pi",
+        cwd: "/a",
+        profile: null,
+        sessionId: "abc",
+      },
+      {
         id: 7,
         kind: "editor",
         spaceId: "s1",

@@ -5,12 +5,14 @@ import { EditorStack } from "@/modules/editor/EditorStackLazy";
 import { GitDiffStack } from "@/modules/editor/GitDiffStackLazy";
 import { MarkdownStack } from "@/modules/markdown/MarkdownStackLazy";
 import { GitHistoryStack } from "@/modules/git-history/GitHistoryStackLazy";
+import { PiStack } from "@/modules/pi/PiStackLazy";
 
 const loads = vi.hoisted(() => ({
   editor: vi.fn(),
   git: vi.fn(),
   markdown: vi.fn(),
   history: vi.fn(),
+  pi: vi.fn(),
 }));
 vi.mock("@/modules/editor/EditorStack", () => {
   loads.editor();
@@ -28,8 +30,18 @@ vi.mock("@/modules/git-history/GitHistoryStack", () => {
   loads.history();
   return { GitHistoryStack: () => null };
 });
+vi.mock("@/modules/pi/PiStack", () => {
+  loads.pi();
+  return { PiStack: () => null };
+});
 
-const stacks = [EditorStack, GitDiffStack, MarkdownStack, GitHistoryStack];
+const stacks = [
+  EditorStack,
+  GitDiffStack,
+  MarkdownStack,
+  GitHistoryStack,
+  PiStack,
+];
 function render(stack: (typeof stacks)[number], tabs: unknown[], activeId = 1) {
   return renderToString(
     createElement(
@@ -53,7 +65,7 @@ it("does not import unused features when rendering a terminal or cold restored t
 });
 
 it("loads each feature when its first live surface is needed", async () => {
-  const kinds = ["editor", "git-commit-file", "markdown", "git-history"];
+  const kinds = ["editor", "git-commit-file", "markdown", "git-history", "pi"];
   stacks.forEach((stack, index) => {
     render(stack, [{ id: 1, kind: kinds[index] }]);
   });

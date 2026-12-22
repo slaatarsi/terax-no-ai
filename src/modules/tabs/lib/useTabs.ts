@@ -105,6 +105,17 @@ export type GitCommitFileDiffTab = TabBase & {
   originalPath: string | null;
 };
 
+export type PiTab = TabBase & {
+  id: number;
+  kind: "pi";
+  title: string;
+  cwd: string;
+  /** Pi profile command, or null for plain `pi`. */
+  profile: string | null;
+  /** Session to resume, or null for a new one. */
+  sessionId: string | null;
+};
+
 export type Tab =
   | TerminalTab
   | EditorTab
@@ -112,7 +123,8 @@ export type Tab =
   | MarkdownTab
   | GitDiffTab
   | GitHistoryTab
-  | GitCommitFileDiffTab;
+  | GitCommitFileDiffTab
+  | PiTab;
 
 export type TabPatch = Partial<{
   title: string;
@@ -839,6 +851,25 @@ export function useTabs(initial?: Partial<TerminalTab>) {
     return id;
   }, []);
 
+  const openPiTab = useCallback(
+    (input: Pick<PiTab, "cwd" | "profile" | "sessionId">) => {
+      const id = nextIdRef.current++;
+      setTabs((t) => [
+        ...t,
+        {
+          id,
+          kind: "pi",
+          spaceId: activeSpaceIdRef.current,
+          title: input.profile ?? "Pi",
+          ...input,
+        },
+      ]);
+      setActiveId(id);
+      return id;
+    },
+    [],
+  );
+
   // Mirrors tabsRef like openFileTab instead of using a functional update: a
   // batch that opens a markdown file before a regular one (multi-file "Open
   // With") would otherwise have the queued markdown update clobbered by
@@ -1307,6 +1338,7 @@ export function useTabs(initial?: Partial<TerminalTab>) {
     openFileTab,
     pinTab,
     newPreviewTab,
+    openPiTab,
     newMarkdownTab,
     setMarkdownView,
     openGitDiffTab,

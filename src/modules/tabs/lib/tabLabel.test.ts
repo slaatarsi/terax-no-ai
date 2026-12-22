@@ -14,6 +14,20 @@ function terminalTab(over: Partial<TerminalTab> = {}): TerminalTab {
   };
 }
 
+it("labels a Pi tab with its title, not its folder", () => {
+  expect(
+    labelFor({
+      id: 1,
+      kind: "pi",
+      spaceId: "default",
+      title: "pi-coder",
+      cwd: "/Users/me/proj",
+      profile: "pi-coder",
+      sessionId: null,
+    }),
+  ).toBe("pi-coder");
+});
+
 describe("labelFor (terminal tabs)", () => {
   it("derives the label from the last cwd segment", () => {
     expect(labelFor(terminalTab({ cwd: "/Users/me/projects/terax-ai" }))).toBe(
