@@ -16,6 +16,7 @@ import { useTerminalFont } from "@/modules/terminal/lib/useTerminalFont";
 import type { TerminalSearchController } from "@/modules/terminal/search/TerminalSearchController";
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { nextPiState, type PiState } from "../lib/piSession";
 import { openPty, type PtySession } from "../lib/pty-bridge";
 import { writeTerminalClipboard } from "../lib/terminalClipboard";
 import { LatestClipboardWrite } from "@/modules/terminal/lib/LatestClipboardWrite";
@@ -79,6 +80,7 @@ type GhosttySession = {
   startupError: string | null;
   rendererError: string | null;
   shellExited: boolean;
+  piState: PiState;
   disposed: boolean;
   generation: number;
   initializing: Promise<void> | null;
@@ -354,6 +356,10 @@ export function ghosttyCwdForLeaf(leafId: number): string | null {
   return sessions.get(leafId)?.lastCwd ?? null;
 }
 
+export function ghosttyLeafRunsPi(leafId: number): boolean {
+  return sessions.get(leafId)?.piState === "pi";
+}
+
 export function ghosttyFocusedLeaf(): number | null {
   for (const [leafId, session] of sessions) {
     if (session.visible && session.focused) return leafId;
@@ -444,6 +450,7 @@ async function respawnGhosttySession(
   await session.pty?.close();
   session.pty = null;
   session.shellExited = false;
+  session.piState = "unknown";
   session.lastCwd = null;
   session.initialCwd = cwd ?? session.initialCwd;
   session.startupError = null;
@@ -565,6 +572,7 @@ function ensureSession(
     startupError: null,
     rendererError: null,
     shellExited: false,
+    piState: "unknown",
     disposed: false,
     generation: 0,
     initializing: null,
@@ -671,7 +679,12 @@ async function initializeSessionGeneration(
       );
     },
     onCommandState: (running) => {
-      if (!running) mark("firstPromptMs");
+      if (running) return;
+      mark("firstPromptMs");
+      session.piState = nextPiState(session.piState, { type: "prompt" });
+    },
+    onTitle: (title) => {
+      session.piState = nextPiState(session.piState, { type: "title", title });
     },
   });
   const model = await coreRuntime.createModel({
@@ -828,6 +841,7 @@ async function initializeSessionGeneration(
       onExit: (code) => {
         if (session.disposed || generation !== session.generation) return;
         session.shellExited = true;
+        session.piState = "unknown";
         session.writer.detach();
         session.pty = null;
         session.callbacks.onExit?.(code);

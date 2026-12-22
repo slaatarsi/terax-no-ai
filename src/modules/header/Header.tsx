@@ -5,6 +5,7 @@ import type { Tab } from "@/modules/tabs";
 import { TabBar } from "@/modules/tabs";
 import {
   CommandIcon,
+  PiIcon,
   Settings01Icon,
   SidebarLeftIcon,
 } from "@hugeicons/core-free-icons";
@@ -46,6 +47,7 @@ type Props = {
   onOverrideLanguage?: (id: number, lang: string | null) => void;
   onToggleSidebar: () => void;
   onOpenCommandPalette: () => void;
+  onOpenPi: () => void;
   onOpenSettings: () => void;
   spaceSwitcher: ReactNode;
   searchTarget: SearchTarget;
@@ -73,6 +75,7 @@ export function Header({
   onOverrideLanguage,
   onToggleSidebar,
   onOpenCommandPalette,
+  onOpenPi,
   onOpenSettings,
   spaceSwitcher,
   searchTarget,
@@ -131,6 +134,16 @@ export function Header({
           className="shrink-0 gap-1.5 rounded-md px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
         >
           <HugeiconsIcon icon={CommandIcon} size={14} strokeWidth={1.75} />
+        </Button>
+
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          onClick={onOpenPi}
+          title="Open Pi"
+          className="shrink-0 gap-1.5 rounded-md px-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <HugeiconsIcon icon={PiIcon} size={14} strokeWidth={1.75} />
         </Button>
       </div>
 

@@ -52,6 +52,7 @@ type Props = {
   onRevealInTerminal?: (path: string) => void;
   onOpenInSourceControl?: (path: string) => void;
   onOpenGitHistory?: (path: string) => void;
+  onSendToPi?: (path: string) => void;
   onAttachToAgent?: (path: string) => void;
 };
 
@@ -69,11 +70,14 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(function E
   onRevealInTerminal,
   onOpenInSourceControl,
   onOpenGitHistory,
+  onSendToPi,
   onAttachToAgent,
 }: Props,
   ref,
 ) {
   const showHidden = usePreferencesStore((s) => s.showHidden);
+  // Sending moves focus to Pi; the closing menu must not take it back.
+  const sentToPiRef = useRef(false);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchHit[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -276,7 +280,13 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(function E
                         </span>
                       </button>
                     </ContextMenuTrigger>
-                    <ContextMenuContent className={COMPACT_CONTENT}>
+                    <ContextMenuContent
+                      className={COMPACT_CONTENT}
+                      onCloseAutoFocus={(e) => {
+                        if (sentToPiRef.current) e.preventDefault();
+                        sentToPiRef.current = false;
+                      }}
+                    >
                       {!hit.is_dir && (
                         <ContextMenuItem
                           className={COMPACT_ITEM}
@@ -307,6 +317,17 @@ export const ExplorerSearch = forwardRef<ExplorerSearchHandle, Props>(function E
                           onSelect={() => onOpenGitHistory(hit.path)}
                         >
                           Open Git History
+                        </ContextMenuItem>
+                      )}
+                      {onSendToPi && (
+                        <ContextMenuItem
+                          className={COMPACT_ITEM}
+                          onSelect={() => {
+                            sentToPiRef.current = true;
+                            onSendToPi(hit.path);
+                          }}
+                        >
+                          Send to Pi
                         </ContextMenuItem>
                       )}
                       <ContextMenuItem

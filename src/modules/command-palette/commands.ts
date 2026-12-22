@@ -12,6 +12,7 @@ import {
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
   PaintBoardIcon,
+  PiIcon,
   Search01Icon,
   Settings01Icon,
   SidebarLeftIcon,
@@ -42,6 +43,9 @@ export type CommandPaletteActionContext = {
   openNewPrivate: () => void;
   openNewEditor: () => void;
   openNewPreview: () => void;
+  openPi: () => void;
+  resumePi: () => void;
+  sendToPi: () => void;
   openGitGraph: () => void;
   toggleSourceControl: () => void;
   closeActiveTabOrPane: () => void;
@@ -182,6 +186,34 @@ export function createCommandItems(
       icon: Globe02Icon,
       shortcutId: "tab.newPreview",
       run: ctx.openNewPreview,
+    },
+    {
+      id: "pi.open",
+      title: "Open Pi",
+      group: "Tabs",
+      keywords: ["pi", "agent", "terminal"],
+      icon: PiIcon,
+      shortcutId: "pi.open",
+      run: ctx.openPi,
+    },
+    {
+      id: "pi.resume",
+      title: "Resume Pi session",
+      group: "Tabs",
+      keywords: ["pi", "agent", "chat", "history", "continue"],
+      icon: PiIcon,
+      run: ctx.resumePi,
+    },
+    {
+      id: "pi.send",
+      title: "Send to Pi",
+      group: "Tabs",
+      keywords: ["pi", "agent", "file", "selection", "lines", "reference"],
+      icon: PiIcon,
+      shortcutId: "pi.send",
+      disabledReason:
+        activeTab?.kind === "editor" ? undefined : "No editor tab",
+      run: ctx.sendToPi,
     },
     {
       id: "tab.close",

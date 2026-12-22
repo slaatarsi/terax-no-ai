@@ -144,4 +144,21 @@ describe("SHORTCUTS registry", () => {
       ]),
     );
   });
+
+  it("binds Mod+Shift+A to pi.open", () => {
+    const pi = SHORTCUTS.find((s) => s.id === "pi.open");
+    expect(pi?.defaultBindings).toEqual([
+      { [MOD_PROP]: true, shift: true, key: "a" },
+    ]);
+  });
+
+  it("has no two identical default bindings", () => {
+    const bindings = SHORTCUTS.flatMap((s) =>
+      s.defaultBindings.map((b) =>
+        [!!b.ctrl, !!b.shift, !!b.alt, !!b.meta, b.key.toLowerCase()].join(),
+      ),
+    );
+    const duplicates = bindings.filter((b, i) => bindings.indexOf(b) !== i);
+    expect(duplicates).toEqual([]);
+  });
 });

@@ -12,6 +12,8 @@ export type ShortcutId =
   | "tab.newPrivate"
   | "tab.newPreview"
   | "tab.newEditor"
+  | "pi.open"
+  | "pi.send"
   | "tab.close"
   | "tab.next"
   | "tab.prev"
@@ -121,6 +123,18 @@ export const SHORTCUTS: Shortcut[] = [
     label: "New editor tab",
     group: "Tabs",
     defaultBindings: [{ [MOD_PROP]: true, key: "e" }],
+  },
+  {
+    id: "pi.open",
+    label: "Open Pi",
+    group: "Tabs",
+    defaultBindings: [{ [MOD_PROP]: true, shift: true, key: "a" }],
+  },
+  {
+    id: "pi.send",
+    label: "Send to Pi",
+    group: "Tabs",
+    defaultBindings: [{ [MOD_PROP]: true, shift: true, key: "y" }],
   },
   {
     id: "tab.close",

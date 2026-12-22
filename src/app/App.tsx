@@ -68,14 +68,23 @@ import { DEFAULT_SPACE_ID } from "@/modules/tabs/lib/useTabs";
 import {
   clearFocusedTerminal,
   disposeSession,
+  buildPiReference,
+  choosePiTarget,
   findLeafCwd,
   hasLeaf,
+  isLeafRunningPi,
   isTerminalSurfaceTarget,
+  launchInSession,
+  leafCwd,
   leafIds,
+  type LineRange,
   navigateFocusedBlocks,
   type PaneBounds,
+  pasteIntoPi,
   type TerminalPaneHandle,
   useTerminalFileDrop,
+  waitUntil,
+  whenSessionReady,
   writeToSession,
 } from "@/modules/terminal";
 import { bindTerminalWindowFocus } from "@/modules/terminal/ghostty/renderScheduling";
@@ -106,6 +115,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { toast } from "sonner";
 import { CloseDialogs } from "./components/CloseDialogs";
 import { WorkspaceInputBar } from "./components/WorkspaceInputBar";
 import { WorkspaceSurface } from "./components/WorkspaceSurface";
@@ -123,6 +133,8 @@ import { useWorkspaceSwitcher } from "./hooks/useWorkspaceSwitcher";
 const BenchBridge = __TERAX_BENCH__
   ? lazy(() => import("@/bench/BenchBridge"))
   : null;
+
+const PI_START_TIMEOUT_MS = 20_000;
 
 export default function App() {
   const {
@@ -198,6 +210,16 @@ export default function App() {
   // Drives session disposal off the pane tree, not React lifecycles —
   // split/unsplit re-mount components but the leaf is still live.
   const liveLeavesRef = useRef<Set<number>>(new Set());
+
+  // Leaf ids, most recently active first. Picks the Pi that gets a sent file.
+  const leafMruRef = useRef<number[]>([]);
+  useEffect(() => {
+    if (activeLeafId === null) return;
+    leafMruRef.current = [
+      activeLeafId,
+      ...leafMruRef.current.filter((id) => id !== activeLeafId),
+    ];
+  }, [activeLeafId]);
 
   const clearWorkspaceState = useCallback(() => {
     for (const id of liveLeavesRef.current) disposeSession(id);
@@ -435,6 +457,7 @@ export default function App() {
       if (!live.has(id)) disposeSession(id);
     }
     liveLeavesRef.current = live;
+    leafMruRef.current = leafMruRef.current.filter((id) => live.has(id));
     for (const k of [...terminalRefs.current.keys()])
       if (!live.has(k)) terminalRefs.current.delete(k);
     for (const k of [...searchAddons.current.keys()])
@@ -492,6 +515,88 @@ export default function App() {
   const openNewBlockTab = useCallback(() => {
     newBlockTab(inheritedCwdForNewTab());
   }, [newBlockTab, inheritedCwdForNewTab]);
+
+  const launchInNewTab = useCallback(
+    async (command: string) => {
+      const tabId = newTab(inheritedCwdForNewTab());
+      const leafId = await launchInSession(command, {
+        findLeafId: () => {
+          const tab = tabsRef.current.find((x) => x.id === tabId);
+          return tab?.kind === "terminal" ? tab.activeLeafId : null;
+        },
+        whenReady: whenSessionReady,
+        write: writeToSession,
+      });
+      if (leafId === null) console.error(`Failed to launch "${command}"`);
+      return leafId;
+    },
+    [newTab, inheritedCwdForNewTab],
+  );
+
+  const openPi = useCallback(() => launchInNewTab("pi"), [launchInNewTab]);
+
+  const resumePi = useCallback(
+    () => void launchInNewTab("pi --resume"),
+    [launchInNewTab],
+  );
+
+  // Shared by sends made while Pi is still starting, so they open only one.
+  const startingPiRef = useRef<Promise<number | null> | null>(null);
+  const startPi = useCallback(() => {
+    startingPiRef.current ??= openPi()
+      .then(async (leafId) =>
+        leafId !== null &&
+        (await waitUntil(() => isLeafRunningPi(leafId), PI_START_TIMEOUT_MS))
+          ? leafId
+          : null,
+      )
+      .finally(() => {
+        startingPiRef.current = null;
+      });
+    return startingPiRef.current;
+  }, [openPi]);
+
+  const sendToPi = useCallback(
+    async (path: string, lines?: LineRange | null) => {
+      const space = activeSpaceIdRef.current ?? DEFAULT_SPACE_ID;
+      const tabByLeaf = new Map<number, number>();
+      let activeLeaf: number | null = null;
+      for (const t of tabsRef.current) {
+        if (t.kind !== "terminal" || t.spaceId !== space) continue;
+        for (const id of leafIds(t.paneTree)) tabByLeaf.set(id, t.id);
+        if (t.id === activeIdRef.current) activeLeaf = t.activeLeafId;
+      }
+      let leafId = choosePiTarget({
+        activeLeafId: activeLeaf,
+        recentLeafIds: leafMruRef.current,
+        spaceLeafIds: [...tabByLeaf.keys()],
+        isRunningPi: isLeafRunningPi,
+      });
+      const tabId = leafId === null ? undefined : tabByLeaf.get(leafId);
+      if (leafId !== null && tabId !== undefined) {
+        setActiveId(tabId);
+        focusPane(tabId, leafId);
+      } else {
+        leafId = await startPi();
+        if (leafId === null) {
+          toast.error("Could not send to Pi", {
+            description: "Pi did not start in time.",
+          });
+          return;
+        }
+      }
+      const reference = buildPiReference(path, leafCwd(leafId), lines);
+      if (reference === null || !pasteIntoPi(leafId, reference)) {
+        toast.error("Could not send to Pi", { description: path });
+      }
+    },
+    [startPi, setActiveId, focusPane],
+  );
+
+  const sendEditorToPi = useCallback(() => {
+    const editor = editorRefs.current.get(activeId);
+    if (editor) void sendToPi(editor.getPath(), editor.getSelectedLines());
+  }, [activeId, sendToPi]);
 
   const sendCd = useCallback(
     (path: string) => {
@@ -729,6 +834,8 @@ export default function App() {
       "tab.newPrivate": openNewPrivateTab,
       "tab.newPreview": () => openPreviewTab(""),
       "tab.newEditor": () => setNewEditorOpen(true),
+      "pi.open": openPi,
+      "pi.send": sendEditorToPi,
       "tab.close": handleCloseTabOrPane,
       "tab.next": () => stepSwitcher(1),
       "tab.prev": () => stepSwitcher(-1),
@@ -785,6 +892,8 @@ export default function App() {
       openNewBlockTab,
       openNewPrivateTab,
       openPreviewTab,
+      openPi,
+      sendEditorToPi,
       activeSpaceId,
       selectByIndex,
       splitActivePaneInActiveTab,
@@ -808,6 +917,7 @@ export default function App() {
           : null;
       if (shouldDisablePaneSwapShortcut(id, terminalPaneCount)) return true;
       if (
+        id === "pi.send" ||
         id === "editor.undo" ||
         id === "editor.redo" ||
         id === "editor.save" ||
@@ -1055,6 +1165,9 @@ export default function App() {
             openNewPrivate: openNewPrivateTab,
             openNewEditor: () => setNewEditorOpen(true),
             openNewPreview: () => openPreviewTab(""),
+            openPi,
+            resumePi,
+            sendToPi: sendEditorToPi,
             openGitGraph: openGitGraphFromContext,
             toggleSourceControl,
             closeActiveTabOrPane: handleCloseTabOrPane,
@@ -1084,6 +1197,9 @@ export default function App() {
       openNewBlockTab,
       openNewPrivateTab,
       openPreviewTab,
+      openPi,
+      resumePi,
+      sendEditorToPi,
       openGitGraphFromContext,
       toggleSourceControl,
       handleCloseTabOrPane,
@@ -1234,6 +1350,7 @@ export default function App() {
                 onRevealInTerminal={cdInNewTab}
                 onOpenInSourceControl={handleOpenRepositoryInSourceControl}
                 onOpenGitHistory={handleOpenGitHistoryForPath}
+                onSendToPi={sendToPi}
                 pathDropTarget={terminalPathDropTarget}
                 visible={!sidebarCollapsed}
               />
@@ -1306,6 +1423,7 @@ export default function App() {
               onReorder={reorderTabByGap}
               onToggleSidebar={toggleSidebar}
               onOpenCommandPalette={() => openCommandPalette("commands")}
+              onOpenPi={openPi}
               onOpenSettings={() => void openSettingsWindow()}
               spaceSwitcher={spaceSwitcher}
               searchTarget={searchTarget}
