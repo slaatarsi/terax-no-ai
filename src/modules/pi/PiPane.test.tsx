@@ -22,6 +22,7 @@ function render(
       profile={null}
       cwd="C:/work/project"
       visible
+      onRequest={vi.fn()}
       onSend={vi.fn()}
       onStop={vi.fn()}
       onRestart={vi.fn()}
@@ -214,4 +215,19 @@ it("shows widgets above and below the prompt box", () => {
   const box = html.indexOf('aria-label="Prompt"');
   expect(html.indexOf("above")).toBeLessThan(box);
   expect(html.indexOf("below 1\nbelow 2")).toBeGreaterThan(box);
+});
+
+it("shows token, cost and context usage next to the status texts", () => {
+  const html = render({
+    status: "idle",
+    statusTexts: { ext: "ext ready" },
+    stats: {
+      tokens: { input: 12_345, output: 1_200, cacheRead: 0, cacheWrite: 0 },
+      cost: 0.1234,
+      contextUsage: { tokens: 13_545, contextWindow: 1_000_000, percent: 1.35 },
+    },
+  });
+  for (const text of ["↑12k", "↓1.2k", "$0.123", "1.4%/1.0M", "ext ready"])
+    expect(html).toContain(text);
+  expect(html).not.toContain("Cache read tokens");
 });

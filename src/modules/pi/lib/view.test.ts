@@ -16,9 +16,12 @@ import {
   restoreDraft,
   resumableSessionId,
   samePromptBlock,
+  statusParts,
   stopRun,
+  suggestionKeyAction,
   summarizeToolArgs,
   toolState,
+  usageLevel,
 } from "./view";
 
 const user = (id: number, text: string): PiItem => ({ kind: "user", id, text });
@@ -212,4 +215,45 @@ it("picks new warnings and errors only", () => {
   expect(ids("n1")).toEqual(["n2"]);
   expect(ids("n2")).toEqual([]);
   expect(ids("dropped")).toEqual(["n1", "n2"]);
+});
+
+it("lets Enter accept a suggestion until the command is complete", () => {
+  const key = (name: string, patch = {}) => ({
+    key: name,
+    shiftKey: false,
+    isComposing: false,
+    keyCode: 0,
+    ...patch,
+  });
+  expect(suggestionKeyAction(key("Enter"), false)).toBe("accept");
+  expect(suggestionKeyAction(key("Enter"), true)).toBeNull();
+  expect(suggestionKeyAction(key("Tab"), true)).toBe("accept");
+  expect(suggestionKeyAction(key("Escape"), false)).toBe("close");
+  expect(
+    suggestionKeyAction(key("Enter", { shiftKey: true }), false),
+  ).toBeNull();
+  expect(
+    suggestionKeyAction(key("Enter", { isComposing: true }), false),
+  ).toBeNull();
+});
+
+it("grades usage at 70 and 90 percent", () => {
+  expect([0, 69.9, 70, 89.9, 90, 100].map(usageLevel)).toEqual([
+    "ok",
+    "ok",
+    "warning",
+    "warning",
+    "critical",
+    "critical",
+  ]);
+});
+
+it("grades each account limit and leaves other status texts whole", () => {
+  expect(statusParts("0-claude-max", "5h 18% · wk 92%")).toEqual([
+    { text: "5h " },
+    { text: "18%", level: "ok" },
+    { text: " · wk " },
+    { text: "92%", level: "critical" },
+  ]);
+  expect(statusParts("other", "95% left")).toEqual([{ text: "95% left" }]);
 });

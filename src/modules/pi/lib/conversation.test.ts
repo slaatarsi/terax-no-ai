@@ -466,3 +466,26 @@ describe("extension UI", () => {
     expect(cleared).toMatchObject({ statusTexts: {}, widgets: {} });
   });
 });
+
+it("empties the conversation for a new session unless it was cancelled", () => {
+  const before: PiConversation = {
+    ...initialConversation,
+    status: "idle",
+    sessionName: "Old",
+    items: [{ kind: "user", id: 1, text: "hi" }],
+    nextItemId: 2,
+  };
+  const respond = (cancelled: boolean) =>
+    reduceConversation(before, {
+      type: "response",
+      command: "new_session",
+      success: true,
+      data: { cancelled },
+    });
+  expect(respond(true)).toBe(before);
+  expect(respond(false)).toMatchObject({
+    items: [],
+    sessionName: null,
+    nextItemId: 2,
+  });
+});

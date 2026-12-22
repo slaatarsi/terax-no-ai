@@ -114,6 +114,7 @@ pub fn spawn(
     id: u32,
     binary: &Path,
     args: &[String],
+    envs: &[(&str, &str)],
     cwd: &Path,
     on_record: impl Fn(Vec<u8>) -> bool + Send + 'static,
     on_exit: impl FnOnce(PiExit) + Send + 'static,
@@ -122,6 +123,7 @@ pub fn spawn(
     cmd.args(args)
         .current_dir(cwd)
         .envs(crate::modules::lsp::env::server_env_overlay())
+        .envs(envs.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -300,6 +302,7 @@ mod tests {
             1,
             &binary,
             &args,
+            &[],
             cwd.path(),
             move |r| record_tx.send(r).is_ok(),
             move |e| exit_tx.send(e).unwrap(),
@@ -325,6 +328,7 @@ mod tests {
             1,
             &binary,
             &args,
+            &[],
             cwd.path(),
             |_| true,
             move |e| exit_tx.send(e).unwrap(),
@@ -347,7 +351,7 @@ mod tests {
     #[test]
     #[ignore = "starts the installed Pi"]
     fn real_pi_answers_get_state_and_exits_on_stdin_close() {
-        let launch = super::super::resolve_launch(None, None).unwrap();
+        let launch = super::super::resolve_launch(None, None, None).unwrap();
         let mut args = launch.args;
         args.push("--no-session".into());
         let cwd = tempfile::tempdir().unwrap();
@@ -358,6 +362,7 @@ mod tests {
             1,
             &launch.binary,
             &args,
+            &[],
             &cwd_path,
             move |r| record_tx.send(r).is_ok(),
             move |e| exit_tx.send(e).unwrap(),
@@ -384,5 +389,169 @@ mod tests {
         assert!(session.try_close_stdin());
         let exit = exit.recv_timeout(Duration::from_secs(15)).unwrap();
         assert_eq!(exit.code, Some(0), "{}", exit.stderr_tail);
+    }
+
+    struct RealPi {
+        session: Arc<PiSession>,
+        records: mpsc::Receiver<Vec<u8>>,
+        screens: Vec<serde_json::Value>,
+        request: String,
+    }
+
+    impl RealPi {
+        fn send(&self, message: serde_json::Value) {
+            self.session.write_message(&message.to_string()).unwrap();
+        }
+
+        fn answer(&self, messages: serde_json::Value) {
+            self.send(serde_json::json!({
+                "type": "extension_ui_response",
+                "id": self.request,
+                "value": messages.to_string(),
+            }));
+        }
+
+        /// Reads records until one matches, and keeps the screen messages.
+        fn wait(&mut self, what: &str, matches: impl Fn(&serde_json::Value) -> bool) {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            loop {
+                let left = deadline.saturating_duration_since(Instant::now());
+                let record = self
+                    .records
+                    .recv_timeout(left)
+                    .unwrap_or_else(|e| panic!("no {what}: {e}; screens: {:?}", self.screens));
+                let mut value: serde_json::Value = serde_json::from_slice(&record).unwrap();
+                assert_ne!(value["type"], "extension_error", "{value}");
+                if value["widgetKey"] == "terax:screen" {
+                    let line = value["widgetLines"][0].as_str().unwrap();
+                    value = serde_json::from_str(line).unwrap();
+                    self.screens.push(value.clone());
+                }
+                if matches(&value) {
+                    return;
+                }
+            }
+        }
+
+        fn wait_request(&mut self, id: u64) {
+            let request = std::cell::RefCell::new(String::new());
+            self.wait("input request", |v| {
+                let found = v["method"] == "input" && v["title"] == format!("terax:screen:{id}");
+                if found {
+                    *request.borrow_mut() = v["id"].as_str().unwrap().into();
+                }
+                found
+            });
+            self.request = request.into_inner();
+        }
+
+        fn wait_text(&mut self, text: &str) {
+            self.wait(text, |v| {
+                v["type"] == "data" && v["data"].as_str().unwrap().contains(text)
+            });
+        }
+
+        fn open(&mut self, kind: &str, id: u64) {
+            self.send(serde_json::json!({
+                "type": "prompt", "message": format!("/screen {kind}")
+            }));
+            let open = serde_json::json!({
+                "id": id, "type": "open", "overlay": kind == "overlay"
+            });
+            self.wait("open", |v| *v == open);
+            self.wait_request(id);
+        }
+
+        fn wait_result(&mut self, id: u64, result: &str) {
+            self.wait(result, |v| {
+                v["method"] == "notify" && v["message"] == result
+            });
+            let types: Vec<_> = self
+                .screens
+                .iter()
+                .filter(|v| v["id"] == id)
+                .map(|v| v["type"].as_str().unwrap())
+                .collect();
+            assert_eq!(types.iter().filter(|t| **t == "close").count(), 1);
+            assert_eq!(types.last(), Some(&"close"));
+        }
+    }
+
+    #[test]
+    #[ignore = "starts the installed Pi"]
+    fn real_pi_shows_extension_screens() {
+        use serde_json::json;
+
+        let dir = tempfile::Builder::new()
+            .prefix("terax pi host")
+            .tempdir()
+            .unwrap();
+        let helper = super::super::write_host_extension(dir.path()).unwrap();
+        let launch = super::super::resolve_launch(None, None, Some(&helper)).unwrap();
+        let mut args = launch.args;
+        args.extend(["-ne", "--no-session", "-e"].map(String::from));
+        args.push(concat!(env!("CARGO_MANIFEST_DIR"), "/pi-host/test-fixture.ts").into());
+        let cwd = super::super::native_cwd(&dir.path().canonicalize().unwrap());
+        let (record_tx, records) = mpsc::channel();
+        let (exit_tx, exit) = mpsc::channel();
+        let session = spawn(
+            1,
+            &launch.binary,
+            &args,
+            launch.envs,
+            &cwd,
+            move |r| record_tx.send(r).is_ok(),
+            move |e| exit_tx.send(e).unwrap(),
+        )
+        .unwrap();
+        let mut pi = RealPi {
+            session,
+            records,
+            screens: Vec::new(),
+            request: String::new(),
+        };
+
+        for (id, kind) in [(1, "inline"), (2, "overlay")] {
+            pi.open(kind, id);
+            pi.wait_text("width=80 keys=");
+            pi.answer(json!([{ "type": "resize", "cols": 60, "rows": 20 }]));
+            pi.wait_request(id);
+            pi.wait_text("width=60 keys=");
+            pi.send(json!({
+                "type": "extension_ui_response", "id": pi.request, "value": "not json"
+            }));
+            pi.wait_request(id);
+            pi.answer(json!([
+                null,
+                { "type": "resize", "cols": 0, "rows": "x" },
+                { "type": "input", "data": "a" },
+                { "type": "input", "data": "q" },
+                { "type": "input", "data": "z" },
+            ]));
+            pi.wait_result(id, "result=aq disposed=1");
+        }
+
+        pi.open("inline", 3);
+        pi.answer(json!([{ "type": "close" }]));
+        pi.wait_result(3, "result=undefined disposed=1");
+
+        pi.open("inline", 4);
+        pi.send(json!({
+            "type": "extension_ui_response", "id": pi.request, "cancelled": true
+        }));
+        pi.wait_result(4, "result=undefined disposed=1");
+
+        pi.open("error", 5);
+        pi.wait_result(5, "error=boom disposed=0");
+
+        pi.send(json!({ "id": "new", "type": "new_session" }));
+        pi.wait("new session", |v| v["id"] == "new" && v["success"] == true);
+        pi.open("overlay", 6);
+        pi.wait_text("width=80 keys=");
+
+        assert!(pi.session.try_close_stdin());
+        let exit = exit.recv_timeout(Duration::from_secs(15)).unwrap();
+        assert_eq!(exit.code, Some(0), "{}", exit.stderr_tail);
+        pi.wait("close on exit", |v| v["id"] == 6 && v["type"] == "close");
     }
 }
