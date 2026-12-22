@@ -1,7 +1,7 @@
 import type { GhosttyTerminalModelApi } from "@/modules/terminal/ghostty/GhosttyTerminalModel";
 import { readFile } from "node:fs/promises";
 import { TeraxGhostty } from "@terax/ghostty-core/adapted";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { FakeElement, FakeTextArea } from "./fakeTextArea";
 import {
   GhosttyInputController,
@@ -469,8 +469,138 @@ describe("GhosttyInputController", () => {
   });
 });
 
+describe("GhosttyInputController wheel", () => {
+  beforeEach(() => {
+    vi.stubGlobal("WheelEvent", {
+      DOM_DELTA_PIXEL: 0,
+      DOM_DELTA_LINE: 1,
+      DOM_DELTA_PAGE: 2,
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function setup({
+    isWindows = true,
+    alternateScreen = true,
+    mouseTracking = false,
+    history = 0,
+    sgr = false,
+  } = {}) {
+    const pointerTarget = new FakeElement();
+    const reports: string[] = [];
+    const scrollBy = vi.fn(() => true);
+    const controller = new GhosttyInputController({
+      model: {
+        ...inputModel((mode) => sgr && mode === 1006, {
+          alternateScreen,
+          mouseTracking,
+        }),
+        scrollPosition: () => ({ offset: 0, history }),
+        scrollBy,
+      } as unknown as GhosttyTerminalModelApi,
+      input: new FakeTextArea() as unknown as HTMLTextAreaElement,
+      pointerTarget: pointerTarget as unknown as HTMLElement,
+      cellSize: () => ({ width: 10, height: 20 }),
+      onData: (bytes) => reports.push(new TextDecoder().decode(bytes)),
+      onCopy: () => false,
+      isMac: false,
+      isWindows,
+    });
+    const wheel = (deltaY: number, values: Partial<WheelEvent> = {}) => {
+      const event = mouseEvent("wheel", {
+        clientX: 15,
+        clientY: 25,
+        deltaMode: 0,
+        deltaY,
+        ...values,
+      } as Partial<WheelEvent>);
+      pointerTarget.dispatchEvent(event);
+      return event;
+    };
+    return { controller, reports, scrollBy, wheel };
+  }
+
+  it("sends one SGR report per notch when ConPTY hides mouse tracking", () => {
+    const { controller, reports, scrollBy, wheel } = setup();
+    expect(wheel(-100).defaultPrevented).toBe(true);
+    expect(reports).toEqual(["\x1b[<64;2;2M"]);
+    wheel(100);
+    expect(reports).toEqual(["\x1b[<64;2;2M", "\x1b[<65;2;2M"]);
+    expect(scrollBy).not.toHaveBeenCalled();
+    controller.dispose();
+  });
+
+  it("accumulates touchpad deltas and resets them on a direction change", () => {
+    const { controller, reports, wheel } = setup();
+    expect(wheel(15).defaultPrevented).toBe(true);
+    wheel(15);
+    wheel(0);
+    expect(reports).toEqual([]);
+    wheel(10);
+    expect(reports).toEqual(["\x1b[<65;2;2M"]);
+
+    wheel(30);
+    wheel(-30);
+    wheel(30);
+    expect(reports).toHaveLength(1);
+    wheel(10);
+    expect(reports).toHaveLength(2);
+    controller.dispose();
+  });
+
+  it("converts line and page deltas to pixels", () => {
+    const { controller, reports, wheel } = setup();
+    wheel(1, { deltaMode: 1 });
+    expect(reports).toEqual([]);
+    wheel(1, { deltaMode: 1 });
+    expect(reports).toHaveLength(1);
+    wheel(-1, { deltaMode: 2 });
+    expect(reports).toEqual(["\x1b[<65;2;2M", "\x1b[<64;2;2M"]);
+    controller.dispose();
+  });
+
+  it("scrolls Terax history on the normal screen", () => {
+    const { controller, reports, scrollBy, wheel } = setup({
+      alternateScreen: false,
+      history: 50,
+    });
+    wheel(-100);
+    expect(scrollBy).toHaveBeenCalledExactlyOnceWith(-5);
+    expect(reports).toEqual([]);
+    controller.dispose();
+  });
+
+  it("sends nothing for Shift + wheel or on other platforms", () => {
+    const shifted = setup();
+    expect(shifted.wheel(100, { shiftKey: true }).defaultPrevented).toBe(false);
+    expect(shifted.reports).toEqual([]);
+    shifted.controller.dispose();
+
+    const other = setup({ isWindows: false });
+    expect(other.wheel(100).defaultPrevented).toBe(false);
+    expect(other.reports).toEqual([]);
+    other.controller.dispose();
+  });
+
+  it("keeps reporting every event when mouse tracking is visible", () => {
+    const sgr = setup({ mouseTracking: true, sgr: true });
+    sgr.wheel(5);
+    sgr.wheel(-5);
+    expect(sgr.reports).toEqual(["\x1b[<65;2;2M", "\x1b[<64;2;2M"]);
+    sgr.controller.dispose();
+
+    const legacy = setup({ mouseTracking: true });
+    legacy.wheel(5);
+    expect(legacy.reports).toEqual(['\x1b[Ma""']);
+    legacy.controller.dispose();
+  });
+});
+
 function inputModel(
   mode: (value: number) => boolean = () => false,
+  modes: Partial<ReturnType<GhosttyTerminalModelApi["modes"]>> = {},
 ): GhosttyTerminalModelApi {
   return {
     cols: 80,
@@ -481,6 +611,7 @@ function inputModel(
       focusReporting: false,
       mouseTracking: true,
       synchronizedOutput: false,
+      ...modes,
     }),
     mode,
     scrollToBottom: () => false,
