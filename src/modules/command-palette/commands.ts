@@ -1,3 +1,4 @@
+import { PiLogoIcon } from "@/components/piLogoIcon";
 import type { SearchTarget } from "@/modules/header";
 import { MAX_PANES_PER_TAB, type Tab } from "@/modules/tabs";
 import { leafIds } from "@/modules/terminal";
@@ -12,7 +13,6 @@ import {
   LayoutTwoColumnIcon,
   LayoutTwoRowIcon,
   PaintBoardIcon,
-  PiIcon,
   Search01Icon,
   Settings01Icon,
   SidebarLeftIcon,
@@ -192,7 +192,7 @@ export function createCommandItems(
       title: "Open Pi",
       group: "Tabs",
       keywords: ["pi", "agent", "terminal"],
-      icon: PiIcon,
+      icon: PiLogoIcon,
       shortcutId: "pi.open",
       run: ctx.openPi,
     },
@@ -201,7 +201,7 @@ export function createCommandItems(
       title: "Resume Pi session",
       group: "Tabs",
       keywords: ["pi", "agent", "chat", "history", "continue"],
-      icon: PiIcon,
+      icon: PiLogoIcon,
       run: ctx.resumePi,
     },
     {
@@ -209,7 +209,7 @@ export function createCommandItems(
       title: "Send to Pi",
       group: "Tabs",
       keywords: ["pi", "agent", "file", "selection", "lines", "reference"],
-      icon: PiIcon,
+      icon: PiLogoIcon,
       shortcutId: "pi.send",
       disabledReason:
         activeTab?.kind === "editor" ? undefined : "No editor tab",
