@@ -1,3 +1,4 @@
+import { IS_WINDOWS } from "@/lib/platform";
 import { terminalReadlineSequence } from "@/modules/terminal/lib/keymap";
 import { readTerminalClipboard } from "@/modules/terminal/lib/terminalClipboard";
 import {
@@ -13,6 +14,7 @@ import { TerminalInputProxy } from "@/modules/terminal/ghostty/input/TerminalInp
 import { TerminalNativeSelection } from "@/modules/terminal/ghostty/input/TerminalNativeSelection";
 
 const DUPLICATE_INPUT_WINDOW_MS = 75;
+const WHEEL_REPORT_PX = 40;
 
 const KEY_MAP: Readonly<Record<string, Key>> = {
   KeyA: Key.A,
@@ -146,6 +148,8 @@ export type GhosttyInputControllerOptions = {
   readonly onKeyDown?: (event: KeyboardEvent) => boolean;
   readonly macOptionIsMeta?: boolean;
   readonly isMac?: boolean;
+  /** ConPTY hides mouse mode requests, so the wheel is handled differently; defaults to `IS_WINDOWS`. */
+  readonly isWindows?: boolean;
   /** Selected-placeholder input proxy (a macOS WebKit fix); defaults to `isMac`. */
   readonly inputPlaceholder?: boolean;
 };
@@ -153,6 +157,7 @@ export type GhosttyInputControllerOptions = {
 export class GhosttyInputController {
   private readonly encoder = new TextEncoder();
   private readonly isMac: boolean;
+  private readonly isWindows: boolean;
   private readonly proxy: TerminalInputProxy;
   private readonly nativeSelection: TerminalNativeSelection | null;
   private readonly pressedKeys = new Map<string, KeyEvent>();
@@ -162,11 +167,13 @@ export class GhosttyInputController {
   private lastSource: InputSource | null = null;
   private lastDataAt = 0;
   private wheelRemainder = 0;
+  private wheelReportPixels = 0;
   private lastMouseMotion: string | null = null;
   private disposed = false;
 
   constructor(private readonly options: GhosttyInputControllerOptions) {
     this.isMac = options.isMac ?? /Mac|iPhone|iPad/.test(navigator.userAgent);
+    this.isWindows = options.isWindows ?? IS_WINDOWS;
     this.proxy = new TerminalInputProxy(options.input, {
       placeholder: options.inputPlaceholder ?? this.isMac,
     });
@@ -479,6 +486,16 @@ export class GhosttyInputController {
       return;
     }
 
+    // ConPTY swallows ?1000h/?1006h, so full-screen programs never appear to track the mouse.
+    if (
+      this.isWindows &&
+      this.options.model.modes().alternateScreen &&
+      !event.shiftKey
+    ) {
+      this.reportHiddenTrackingWheel(event);
+      return;
+    }
+
     if (this.options.model.scrollPosition().history === 0) return;
     const cellHeight = Math.max(1, this.options.cellSize().height);
     const delta =
@@ -496,6 +513,32 @@ export class GhosttyInputController {
     if (lines !== 0) this.options.model.scrollBy(lines);
     consume(event);
   };
+
+  private reportHiddenTrackingWheel(event: WheelEvent): void {
+    if (event.deltaY === 0) return;
+    const position = this.mousePosition(event);
+    if (!position) return;
+    consume(event);
+    const cellHeight = this.options.cellSize().height;
+    const pixels =
+      event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? event.deltaY * cellHeight
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? event.deltaY * this.options.model.rows * cellHeight
+          : event.deltaY;
+    if (pixels * this.wheelReportPixels < 0) this.wheelReportPixels = 0;
+    this.wheelReportPixels += pixels;
+    if (Math.abs(this.wheelReportPixels) < WHEEL_REPORT_PX) return;
+    this.wheelReportPixels = 0;
+    this.sendMouse(
+      pixels < 0 ? 64 : 65,
+      position.col,
+      position.row,
+      false,
+      event,
+      true,
+    );
+  }
 
   private mousePosition(
     event: MouseEvent,
@@ -530,10 +573,11 @@ export class GhosttyInputController {
     row: number,
     release: boolean,
     event: MouseEvent,
+    forceSgr = false,
   ): void {
     const modifiers = terminalMouseModifiers(event);
     const encodedButton = button + modifiers;
-    if (this.options.model.mode(1006)) {
+    if (forceSgr || this.options.model.mode(1006)) {
       this.emitText(
         `\x1b[<${encodedButton};${col};${row}${release ? "m" : "M"}`,
         "keydown",
