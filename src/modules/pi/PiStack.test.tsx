@@ -3,9 +3,18 @@ import { renderToString } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { PiStack } from "./PiStack";
 
+type PaneProps = {
+  cwd: string;
+  visible: boolean;
+  onOpenInTerminal: (command: string) => void;
+};
+const panes: PaneProps[] = [];
+
 vi.mock("./PiPane", () => ({
-  PiPane: (props: { cwd: string; visible: boolean }) =>
-    `[${props.cwd} ${props.visible}]`,
+  PiPane: (props: PaneProps) => {
+    panes.push(props);
+    return `[${props.cwd} ${props.visible}]`;
+  },
 }));
 
 function piTab(id: number, spaceId: string): Tab {
@@ -30,9 +39,33 @@ it("keeps the Pi tabs of every space mounted and shows only the active one", () 
         home={null}
         onTitle={() => {}}
         onOpenFile={() => {}}
+        onOpenInTerminal={() => {}}
       />,
     ).match(/\[.*?\]/g);
 
   expect(render(2)).toEqual(["[/p1 false]", "[/p2 true]", "[/p3 false]"]);
   expect(render(99)).toEqual(["[/p1 false]", "[/p2 false]", "[/p3 false]"]);
+});
+
+it("opens a command in the folder and profile of its tab, without a session", () => {
+  panes.length = 0;
+  const onOpenInTerminal = vi.fn();
+  renderToString(
+    <PiStack
+      tabs={[
+        piTab(1, "a"),
+        { ...piTab(2, "a"), profile: "pi-work", sessionId: "s1" } as Tab,
+      ]}
+      activeId={1}
+      home={null}
+      onTitle={() => {}}
+      onOpenFile={() => {}}
+      onOpenInTerminal={onOpenInTerminal}
+    />,
+  );
+  for (const pane of panes) pane.onOpenInTerminal("/mcp");
+  expect(onOpenInTerminal.mock.calls).toEqual([
+    ["pi --no-session", "/p1", "/mcp"],
+    ["pi-work --no-session", "/p2", "/mcp"],
+  ]);
 });

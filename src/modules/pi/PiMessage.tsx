@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
@@ -11,7 +12,11 @@ import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo } from "react";
 import { Streamdown } from "streamdown";
-import type { PiAssistantItem, PiNoticeItem } from "./lib/conversation";
+import type {
+  PiAssistantItem,
+  PiCommandItem,
+  PiNoticeItem,
+} from "./lib/conversation";
 import { type PiPromptBlock, samePromptBlock } from "./lib/view";
 import { PiToolRow } from "./PiToolRow";
 
@@ -127,40 +132,87 @@ function Notice({ item }: { item: PiNoticeItem }) {
   );
 }
 
+function PromptText({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2 text-sm font-medium">
+      <span aria-hidden className="text-primary/80 select-none">
+        ❯
+      </span>
+      <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {text}
+      </p>
+    </div>
+  );
+}
+
+function CommandOutput({
+  item: { text, output, interactive },
+  onOpenInTerminal,
+}: {
+  item: PiCommandItem;
+  onOpenInTerminal: (command: string) => void;
+}) {
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <PromptText text={text} />
+      {output ? (
+        <pre className="w-full text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {output}
+        </pre>
+      ) : (
+        !interactive && <p className="text-xs text-muted-foreground">Done</p>
+      )}
+      {!interactive && (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => onOpenInTerminal(text)}
+        >
+          Open in terminal
+        </Button>
+      )}
+    </div>
+  );
+}
+
 type PromptBlockProps = {
   block: PiPromptBlock;
   /** The run in progress belongs to this block. */
   live: boolean;
+  onOpenInTerminal: (command: string) => void;
 };
 
 export const PromptBlock = memo(
-  function PromptBlock({ block, live }: PromptBlockProps) {
+  function PromptBlock({ block, live, onOpenInTerminal }: PromptBlockProps) {
     return (
       <article className="flex flex-col gap-3 border-b border-border/60 px-4 py-3 select-text last:border-b-0">
-        {block.prompt && (
-          <div className="flex items-start gap-2 text-sm font-medium">
-            <span aria-hidden className="text-primary/80 select-none">
-              ❯
-            </span>
-            <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-              {block.prompt.text}
-            </p>
-          </div>
-        )}
-        {block.items.map((item) =>
-          item.kind === "assistant" ? (
-            <AssistantMessage
+        {block.prompt && <PromptText text={block.prompt.text} />}
+        {block.items.map((item) => {
+          if (item.kind === "assistant") {
+            return (
+              <AssistantMessage
+                key={item.id}
+                item={item}
+                runs={block.runs}
+                live={live}
+              />
+            );
+          }
+          return item.kind === "command" ? (
+            <CommandOutput
               key={item.id}
               item={item}
-              runs={block.runs}
-              live={live}
+              onOpenInTerminal={onOpenInTerminal}
             />
           ) : (
             <Notice key={item.id} item={item} />
-          ),
-        )}
+          );
+        })}
       </article>
     );
   },
-  (a, b) => a.live === b.live && samePromptBlock(a.block, b.block),
+  (a, b) =>
+    a.live === b.live &&
+    a.onOpenInTerminal === b.onOpenInTerminal &&
+    samePromptBlock(a.block, b.block),
 );

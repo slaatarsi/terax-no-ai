@@ -31,10 +31,14 @@ Built with Tauri 2, Rust, `portable-pty`, libghostty-vt WASM, React 19, and Type
 
 A Pi tab is an optional graphical view of the Pi you installed. Terax runs it as a separate process with `pi --mode rpc` and shows its messages, tool calls, and questions. Models, keys, and settings stay in Pi. Open a tab from the Pi menu or the command palette, or choose **Resume in Pi tab...** to continue an earlier session of the current folder. In the prompt box, type `/` for commands, prompts, and skills, or `@` for files and folders. Of Pi's built-in commands, only `/model`, `/new`, `/compact`, and `/name` work in a Pi tab.
 
+Custom screens from Pi extensions open in a popup over the conversation. For this, Terax loads a small helper extension into the Pi of the tab; your Pi settings are not changed. The text a command reports appears in the conversation. If a command needs a real terminal, choose **Open in terminal** below it: Terax starts Pi with the same profile in a new terminal tab, without a saved session, and types the command for you to send.
+
 Limits:
 
 - Pi tabs are not available in WSL workspaces.
-- Custom screens from Pi extensions are not shown. Use Pi in a terminal for those.
+- Extensions that open their screen only in a terminal, such as `/mcp`, show text at most. Use **Open in terminal** for those.
+- Live widgets that extensions draw themselves, such as Sequence's progress display, are not shown. Widgets made of plain text are.
+- Command output is not part of Pi's history. It is gone after a restart or `/new`.
 - Pi tabs are not restored after Terax restarts. Resume the session instead.
 - A project not yet trusted in Pi loads without its project resources until you run Pi there once in a terminal.
 - Do not open one session in two places: two Pi processes writing to it can damage the session file. Terax switches to a Pi tab that already has the session, but it cannot detect a Pi running in a terminal.

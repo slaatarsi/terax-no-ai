@@ -63,6 +63,7 @@ export class PiClient {
       sessionId: config.sessionId,
       cwd: config.cwd,
       workspace: currentWorkspaceEnv(),
+      extensionScreens: true,
       onMessage,
       onExit,
     });

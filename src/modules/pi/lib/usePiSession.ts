@@ -13,8 +13,13 @@ import {
   type PiDialogAnswer,
   type PiDialogTracker,
 } from "./dialogs";
-import { createEventBatcher } from "./eventBatcher";
-import type { PiRecord } from "./protocol";
+import { createEventBatcher, type PiEventBatcher } from "./eventBatcher";
+import {
+  createScreenTracker,
+  type PiScreen,
+  type PiScreenTracker,
+} from "./extensionScreens";
+import type { PiRecord, PiUiResponse } from "./protocol";
 import {
   errorText,
   type PiRequest,
@@ -78,6 +83,10 @@ export function usePiSession(config: PiSpawnConfig) {
   const [state, dispatch] = useReducer(reduceSession, initialSession);
   const clientRef = useRef<PiClient | null>(null);
   const dialogsRef = useRef<PiDialogTracker | null>(null);
+  const screensRef = useRef<PiScreenTracker | null>(null);
+  const batcherRef = useRef<PiEventBatcher | null>(null);
+  const nextCommandRef = useRef(1);
+  const [screens, setScreens] = useState<PiScreen[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -87,31 +96,42 @@ export function usePiSession(config: PiSpawnConfig) {
     );
     const client = new PiClient({
       onEvent: (event) => {
+        // Before the reducer: it would redraw the conversation per frame.
+        if (screenTracker.onEvent(event)) return;
         dialogs.onEvent(event);
         batcher.push(event);
         if (changesStats(event)) readStats();
       },
       onExit: (info) => {
         dialogs.dispose();
+        screenTracker.clear();
         batcher.push({ type: "client_exit", ...info });
       },
     });
-    const dialogs = createDialogTracker(
-      (response) => {
-        client.respondToUi(response).catch((e) =>
-          toast.error("Pi did not get your answer", {
-            description: errorText(e),
-          }),
-        );
-      },
-      (id) => batcher.push({ type: "client_dialog_closed", id }),
+    const respond = (response: PiUiResponse) => {
+      client.respondToUi(response).catch((e) =>
+        toast.error("Pi did not get your answer", {
+          description: errorText(e),
+        }),
+      );
+    };
+    const dialogs = createDialogTracker(respond, (id) =>
+      batcher.push({ type: "client_dialog_closed", id }),
     );
+    let shown = 0;
+    const screenTracker = createScreenTracker(respond, (next) => {
+      if (next.length > shown) batcher.push({ type: "client_screen_opened" });
+      shown = next.length;
+      setScreens(next);
+    });
     const readStats = () => {
       // Only informative, and a closed session rejects it.
       client.request({ type: "get_session_stats" }).catch(() => undefined);
     };
     clientRef.current = client;
+    batcherRef.current = batcher;
     dialogsRef.current = dialogs;
+    screensRef.current = screenTracker;
     const start = async () => {
       await client.start(spawn);
       // Messages first: the state response ends "starting", which would
@@ -126,8 +146,11 @@ export function usePiSession(config: PiSpawnConfig) {
     return () => {
       live = false;
       clientRef.current = null;
+      batcherRef.current = null;
       dialogsRef.current = null;
+      screensRef.current = null;
       dialogs.dispose();
+      screenTracker.clear();
       batcher.dispose();
       client.close();
     };
@@ -135,6 +158,7 @@ export function usePiSession(config: PiSpawnConfig) {
 
   const request = useCallback<PiRequest>((command) => {
     const client = clientRef.current;
+    if (command.type === "new_session") screensRef.current?.beforeNewSession();
     return client
       ? client.request(command)
       : Promise.reject(new Error("Pi is not running"));
@@ -145,7 +169,23 @@ export function usePiSession(config: PiSpawnConfig) {
     const builtin = parseBuiltinCommand(text);
     if (builtin) return runBuiltinCommand(builtin, request, status);
     const command = promptCommand(text, status);
-    if (command) await request(command);
+    if (!command) return;
+    if (!text.startsWith("/")) {
+      await request(command);
+      return;
+    }
+    const key = nextCommandRef.current++;
+    batcherRef.current?.push({ type: "client_command_sent", key, text });
+    let handled = false;
+    try {
+      handled = (await request(command)).disposition === "handled";
+    } finally {
+      batcherRef.current?.push({
+        type: "client_command_answered",
+        key,
+        handled,
+      });
+    }
   };
   const stop = (onAbortError: (error: string) => void): Promise<PiStopResult> =>
     stopRun(request, onAbortError);
@@ -158,5 +198,5 @@ export function usePiSession(config: PiSpawnConfig) {
   const answer = (id: string, value: PiDialogAnswer) =>
     dialogsRef.current?.answer(id, value);
 
-  return { ...state, request, send, stop, restart, answer };
+  return { ...state, screens, request, send, stop, restart, answer };
 }

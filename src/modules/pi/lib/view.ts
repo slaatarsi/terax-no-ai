@@ -247,6 +247,14 @@ export async function stopRun(
   return result;
 }
 
+/**
+ * Without a session: a second Pi writing to the tab's session file can damage
+ * it. The profile name is a plain word, so no shell needs it quoted.
+ */
+export function terminalPiCommand(profile: string | null): string {
+  return `${profile ?? "pi"} --no-session`;
+}
+
 export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }

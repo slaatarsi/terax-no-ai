@@ -43,7 +43,22 @@ export type PiNoticeItem = {
   text: string;
 };
 
-export type PiItem = PiUserItem | PiAssistantItem | PiNoticeItem;
+/** An extension command that Pi handled without starting a run. */
+export type PiCommandItem = {
+  kind: "command";
+  id: number;
+  /** As typed. */
+  text: string;
+  output: string;
+  /** It opened a screen or a dialog. */
+  interactive: boolean;
+};
+
+export type PiItem =
+  | PiUserItem
+  | PiAssistantItem
+  | PiNoticeItem
+  | PiCommandItem;
 
 export type PiToolRun = {
   id: string;
@@ -69,6 +84,8 @@ export type PiConversation = {
   exit: PiExitInfo | null;
   items: PiItem[];
   nextItemId: number;
+  /** Sent, but Pi has not said yet whether an extension handles them. */
+  pendingCommands: { key: number; item: PiCommandItem }[];
   /** A tool call has no entry until it starts running. */
   tools: Record<string, PiToolRun>;
   steering: string[];
@@ -91,13 +108,17 @@ export type PiConversationEvent =
   | PiRecord
   | ({ type: "client_exit" } & PiExitInfo)
   /** The dialog was answered, or Pi resolved it by its own timeout. */
-  | { type: "client_dialog_closed"; id: string };
+  | { type: "client_dialog_closed"; id: string }
+  | { type: "client_screen_opened" }
+  | { type: "client_command_sent"; key: number; text: string }
+  | { type: "client_command_answered"; key: number; handled: boolean };
 
 export const initialConversation: PiConversation = {
   status: "starting",
   exit: null,
   items: [],
   nextItemId: 1,
+  pendingCommands: [],
   tools: {},
   steering: [],
   followUp: [],
@@ -114,6 +135,7 @@ export const initialConversation: PiConversation = {
 };
 
 const MAX_NOTIFICATIONS = 50;
+const MAX_COMMAND_LINES = 400;
 
 const ESC = String.fromCharCode(27);
 const BEL = String.fromCharCode(7);
@@ -241,6 +263,59 @@ function appendItem(
     ...state,
     items: [...state.items, item],
     nextItemId: state.nextItemId + 1,
+  };
+}
+
+/** The command that output arriving now belongs to, if there is one. */
+function updateCommand(
+  state: PiConversation,
+  update: (item: PiCommandItem) => PiCommandItem,
+): PiConversation {
+  const { pendingCommands, items } = state;
+  const running = pendingCommands[pendingCommands.length - 1];
+  if (running) {
+    const next = { ...running, item: update(running.item) };
+    return {
+      ...state,
+      pendingCommands: [...pendingCommands.slice(0, -1), next],
+    };
+  }
+  const last = items[items.length - 1];
+  return last?.kind === "command"
+    ? { ...state, items: replaceAt(items, items.length - 1, update(last)) }
+    : state;
+}
+
+function addOutput(item: PiCommandItem, text: string): PiCommandItem {
+  const output = item.output ? `${item.output}\n${text}` : text;
+  const lines = output.split(/\r?\n/);
+  if (lines.length > MAX_COMMAND_LINES) {
+    lines.splice(MAX_COMMAND_LINES - 1, lines.length, "(output shortened)");
+  }
+  return { ...item, output: lines.join("\n") };
+}
+
+const markInteractive = (item: PiCommandItem): PiCommandItem => ({
+  ...item,
+  interactive: true,
+});
+
+function answerCommand(
+  state: PiConversation,
+  key: number,
+  handled: boolean,
+): PiConversation {
+  const pending = state.pendingCommands.find((command) => command.key === key);
+  if (!pending) return state;
+  const { item } = pending;
+  // The ID dates from the sending, so whatever has a higher one came later.
+  const before = state.items.filter(({ id }) => id < item.id);
+  return {
+    ...state,
+    pendingCommands: state.pendingCommands.filter((c) => c !== pending),
+    items: handled
+      ? [...before, item, ...state.items.slice(before.length)]
+      : state.items,
   };
 }
 
@@ -425,6 +500,7 @@ function applyResponse(
     return {
       ...state,
       items: [],
+      pendingCommands: [],
       tools: {},
       steering: [],
       followUp: [],
@@ -449,19 +525,26 @@ function applyUiRequest(
     case "confirm":
     case "input":
     case "editor":
-      return { ...state, dialogs: [...state.dialogs, request] };
+      return updateCommand(
+        { ...state, dialogs: [...state.dialogs, request] },
+        markInteractive,
+      );
     case "notify": {
       const notification: PiNotification = {
         id: request.id,
         level: request.notifyType ?? "info",
         text: stripAnsi(request.message),
       };
-      return {
+      const next = {
         ...state,
         notifications: [...state.notifications, notification].slice(
           -MAX_NOTIFICATIONS,
         ),
       };
+      // Warnings and errors are shown as toasts.
+      return notification.level === "info"
+        ? updateCommand(next, (item) => addOutput(item, notification.text))
+        : next;
     }
     case "setStatus": {
       const { statusKey: key, statusText } = request;
@@ -533,6 +616,24 @@ export function reduceConversation(
         ...state,
         dialogs: state.dialogs.filter((dialog) => dialog.id !== event.id),
       };
+    case "client_screen_opened":
+      return updateCommand(state, markInteractive);
+    case "client_command_sent": {
+      const item: PiCommandItem = {
+        kind: "command",
+        id: state.nextItemId,
+        text: event.text,
+        output: "",
+        interactive: false,
+      };
+      return {
+        ...state,
+        nextItemId: state.nextItemId + 1,
+        pendingCommands: [...state.pendingCommands, { key: event.key, item }],
+      };
+    }
+    case "client_command_answered":
+      return answerCommand(state, event.key, event.handled);
     case "client_exit":
       return applyExit(state, {
         code: event.code,
