@@ -7,6 +7,7 @@ import { type ComponentProps, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
 import type { PiWidget } from "./lib/conversation";
 import type { PiDialogAnswer } from "./lib/dialogs";
+import type { PiScreen } from "./lib/extensionScreens";
 import { PiOpenFileContext, resolveToolPath } from "./lib/openFile";
 import type { PiDialogRequest } from "./lib/protocol";
 import { reportPiTabSession } from "./lib/sessions";
@@ -19,6 +20,7 @@ import {
 } from "./lib/view";
 import { PiConversationView } from "./PiConversationView";
 import { PiDialog } from "./PiDialog";
+import { PiExtensionScreen } from "./PiExtensionScreen";
 import { PiPromptBox } from "./PiPromptBox";
 
 const USAGE_COLORS: Record<PiUsageLevel, string> = {
@@ -37,6 +39,7 @@ type Props = {
   visible: boolean;
   onTitle: (title: string) => void;
   onOpenFile: (path: string) => void;
+  onOpenInTerminal: (command: string) => void;
 };
 
 export function PiPane({
@@ -49,6 +52,7 @@ export function PiPane({
   visible,
   onTitle,
   onOpenFile,
+  onOpenInTerminal,
 }: Props) {
   const { request, send, stop, restart, answer, ...session } = usePiSession({
     profile,
@@ -57,6 +61,12 @@ export function PiPane({
   });
   const onTitleRef = useRef(onTitle);
   onTitleRef.current = onTitle;
+  const onOpenInTerminalRef = useRef(onOpenInTerminal);
+  onOpenInTerminalRef.current = onOpenInTerminal;
+  const openInTerminal = useCallback(
+    (command: string) => onOpenInTerminalRef.current(command),
+    [],
+  );
   const { sessionName, dialogs, notifications } = session.conversation;
   const namedRef = useRef(false);
   useEffect(() => {
@@ -110,17 +120,20 @@ export function PiPane({
         onStop={stop}
         onRestart={restart}
         onAnswer={answer}
+        onOpenInTerminal={openInTerminal}
       />
     </PiOpenFileContext>
   );
 }
 
 type ViewProps = PiSessionView &
-  Pick<Props, "profile" | "cwd" | "visible"> &
+  Pick<Props, "profile" | "cwd" | "visible" | "onOpenInTerminal"> &
   Pick<
     ComponentProps<typeof PiPromptBox>,
     "onRequest" | "onSend" | "onStop"
   > & {
+    /** In the order they opened. */
+    screens: PiScreen[];
     onRestart: () => void;
     onAnswer: (id: string, answer: PiDialogAnswer) => void;
   };
@@ -128,6 +141,7 @@ type ViewProps = PiSessionView &
 export function PiPaneView({
   conversation,
   startError,
+  screens,
   profile,
   cwd,
   visible,
@@ -136,6 +150,7 @@ export function PiPaneView({
   onStop,
   onRestart,
   onAnswer,
+  onOpenInTerminal,
 }: ViewProps) {
   const { model, thinkingLevel, dialogs, stats } = conversation;
   const usage = stats ? usageParts(stats) : [];
@@ -163,13 +178,27 @@ export function PiPaneView({
           <span className="shrink-0">Thinking: {thinkingLevel}</span>
         )}
       </header>
-      <PiConversationView conversation={conversation}>
-        <SessionState
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        <PiConversationView
           conversation={conversation}
-          startError={startError}
-          onRestart={onRestart}
-        />
-      </PiConversationView>
+          onOpenInTerminal={onOpenInTerminal}
+        >
+          <SessionState
+            conversation={conversation}
+            startError={startError}
+            onRestart={onRestart}
+          />
+        </PiConversationView>
+        {screens.map((screen, index) => (
+          <PiExtensionScreen
+            key={screen.id}
+            screen={screen}
+            top={index === screens.length - 1}
+            visible={visible}
+            dialogOpen={dialog !== undefined}
+          />
+        ))}
+      </div>
       <Widgets widgets={widgets} placement="aboveEditor" />
       {dialog && (
         <PiDialog
@@ -184,7 +213,7 @@ export function PiPaneView({
         status={conversation.status}
         cwd={cwd}
         visible={visible}
-        dialogOpen={dialog !== undefined}
+        overlayOpen={dialog !== undefined || screens.length > 0}
         editorText={conversation.editorText}
         onRequest={onRequest}
         onSend={onSend}

@@ -15,11 +15,17 @@ import { PromptBlock } from "./PiMessage";
 
 type Props = {
   conversation: PiConversation;
+  /** Must be stable: every block is drawn again when it changes. */
+  onOpenInTerminal: (command: string) => void;
   /** Shown after the last block: start, empty and exit states. */
   children: ReactNode;
 };
 
-export function PiConversationView({ conversation, children }: Props) {
+export function PiConversationView({
+  conversation,
+  onOpenInTerminal,
+  children,
+}: Props) {
   const { items, tools, steering, followUp, status } = conversation;
   const blocks = useMemo(() => groupPromptBlocks(items, tools), [items, tools]);
   const queued = [...steering, ...followUp];
@@ -75,6 +81,7 @@ export function PiConversationView({ conversation, children }: Props) {
               key={block.id}
               block={block}
               live={status === "running" && index === blocks.length - 1}
+              onOpenInTerminal={onOpenInTerminal}
             />
           ))}
           {queued.length > 0 && (

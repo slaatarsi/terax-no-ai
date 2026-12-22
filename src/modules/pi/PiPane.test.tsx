@@ -5,20 +5,26 @@ import {
   type PiConversation,
   type PiToolRun,
 } from "./lib/conversation";
+import type { PiScreen } from "./lib/extensionScreens";
 import { PiPane, PiPaneView } from "./PiPane";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: vi.fn() }));
 vi.mock("@/modules/workspace", () => ({ currentWorkspaceEnv: vi.fn() }));
 vi.mock("@/modules/markdown/markdown-code", () => ({ MarkdownCode: "code" }));
+vi.mock("@/modules/terminal/ghostty/TerminalScreen", () => ({
+  default: () => null,
+}));
 
 function render(
   conversation: Partial<PiConversation>,
   startError: string | null = null,
+  screens: PiScreen[] = [],
 ) {
   const html = renderToString(
     <PiPaneView
       conversation={{ ...initialConversation, ...conversation }}
       startError={startError}
+      screens={screens}
       profile={null}
       cwd="C:/work/project"
       visible
@@ -27,6 +33,7 @@ function render(
       onStop={vi.fn()}
       onRestart={vi.fn()}
       onAnswer={vi.fn()}
+      onOpenInTerminal={vi.fn()}
     />,
   );
   return html.replace(/<!-- -->/g, "");
@@ -78,6 +85,7 @@ it("starts in the starting state with a labelled conversation", () => {
       home={null}
       onTitle={vi.fn()}
       onOpenFile={vi.fn()}
+      onOpenInTerminal={vi.fn()}
     />,
   );
   expect(html).toContain("Starting Pi");
@@ -204,6 +212,28 @@ it("shows the first of two dialogs", () => {
   expect(html).not.toContain("Second question");
 });
 
+it("shows a panel per extension screen, and only the last one", () => {
+  const screen = (id: number): PiScreen => ({
+    id,
+    subscribe: vi.fn(),
+    input: vi.fn(),
+    resize: vi.fn(),
+    close: vi.fn(),
+  });
+  const panels = (screens: PiScreen[]) =>
+    render(talk, null, screens).match(/<div[^>]*"Extension screen"[^>]*>/g);
+  expect(panels([])).toBeNull();
+  expect(panels([screen(1)])).toHaveLength(1);
+  const [first, last] = panels([screen(1), screen(2)]) ?? [];
+  expect(first).toContain("invisible");
+  expect(last).not.toContain("invisible");
+
+  const html = render(talk, null, [screen(1)]);
+  for (const label of ["Close extension screen", "Pi conversation", "Prompt"])
+    expect(html).toContain(`aria-label="${label}"`);
+  expect(html).toContain("ext ready");
+});
+
 it("shows widgets above and below the prompt box", () => {
   const html = render({
     status: "idle",
@@ -230,4 +260,27 @@ it("shows token, cost and context usage next to the status texts", () => {
   for (const text of ["↑12k", "↓1.2k", "$0.123", "1.4%/1.0M", "ext ready"])
     expect(html).toContain(text);
   expect(html).not.toContain("Cache read tokens");
+});
+
+it("shows a command with its output, and a button unless it was interactive", () => {
+  const command = (output: string, interactive: boolean) =>
+    render({
+      status: "idle",
+      items: [{ kind: "command", id: 1, text: "/mcp", output, interactive }],
+    });
+  const plain = command("one\n<b>two</b>", false);
+  expect(plain).toContain("/mcp");
+  expect(plain).toContain("one\n&lt;b&gt;two&lt;/b&gt;</pre>");
+  expect(plain).toContain("Open in terminal");
+  expect(plain).not.toContain("Done");
+
+  const silent = command("", false);
+  expect(silent).toContain("Done");
+  expect(silent).toContain("Open in terminal");
+
+  for (const html of [command("", true), command("text", true)]) {
+    expect(html).toContain("/mcp");
+    expect(html).not.toContain("Done");
+    expect(html).not.toContain("Open in terminal");
+  }
 });

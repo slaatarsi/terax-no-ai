@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import type { PiTab, Tab } from "@/modules/tabs";
+import { terminalPiCommand } from "./lib/view";
 import { PiPane } from "./PiPane";
 
 type Props = {
@@ -9,10 +10,19 @@ type Props = {
   home: string | null;
   onTitle: (id: number, title: string) => void;
   onOpenFile: (path: string) => void;
+  /** Starts Pi with `launch` in a terminal and types `command` into it. */
+  onOpenInTerminal: (launch: string, cwd: string, command: string) => void;
 };
 
 /** Mounts every Pi tab: unmounting a pane stops its Pi. */
-export function PiStack({ tabs, activeId, home, onTitle, onOpenFile }: Props) {
+export function PiStack({
+  tabs,
+  activeId,
+  home,
+  onTitle,
+  onOpenFile,
+  onOpenInTerminal,
+}: Props) {
   const piTabs = tabs.filter((t): t is PiTab => t.kind === "pi");
   return (
     <div className="relative h-full w-full">
@@ -37,6 +47,9 @@ export function PiStack({ tabs, activeId, home, onTitle, onOpenFile }: Props) {
               visible={visible}
               onTitle={(title) => onTitle(t.id, title)}
               onOpenFile={onOpenFile}
+              onOpenInTerminal={(command) =>
+                onOpenInTerminal(terminalPiCommand(t.profile), t.cwd, command)
+              }
             />
           </div>
         );

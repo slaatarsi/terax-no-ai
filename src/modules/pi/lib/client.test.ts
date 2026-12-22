@@ -56,6 +56,7 @@ it("spawns with the agreed arguments", async () => {
   expect(calls("pi_rpc_spawn")[0]).toMatchObject({
     ...config,
     workspace: { kind: "local" },
+    extensionScreens: true,
   });
 });
 

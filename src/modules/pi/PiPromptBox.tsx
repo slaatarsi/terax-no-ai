@@ -33,8 +33,8 @@ type Props = {
   status: PiConversation["status"];
   cwd: string;
   visible: boolean;
-  /** A dialog above the box takes the focus. */
-  dialogOpen: boolean;
+  /** A dialog or extension screen above the box takes the focus. */
+  overlayOpen: boolean;
   editorText: PiConversation["editorText"];
   onRequest: PiRequest;
   onSend: (text: string) => Promise<void>;
@@ -45,7 +45,7 @@ export function PiPromptBox({
   status,
   cwd,
   visible,
-  dialogOpen,
+  overlayOpen,
   editorText,
   onRequest,
   onSend,
@@ -105,12 +105,12 @@ export function PiPromptBox({
   useEffect(() => {
     const appeared = visible && !wasVisibleRef.current;
     wasVisibleRef.current = visible;
-    if (!visible || dialogOpen) return;
-    // A closed dialog leaves the focus on the page; elsewhere it stays put.
+    if (!visible || overlayOpen) return;
+    // A closed overlay leaves the focus on the page; elsewhere it stays put.
     if (appeared || document.activeElement === document.body) {
       inputRef.current?.focus();
     }
-  }, [visible, dialogOpen]);
+  }, [visible, overlayOpen]);
 
   useEffect(() => {
     if (editorText) setDraft((current) => current || editorText.text);

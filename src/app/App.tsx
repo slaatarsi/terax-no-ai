@@ -519,8 +519,8 @@ export default function App() {
   }, [newBlockTab, inheritedCwdForNewTab]);
 
   const launchInNewTab = useCallback(
-    async (command: string) => {
-      const tabId = newTab(inheritedCwdForNewTab());
+    async (command: string, cwd = inheritedCwdForNewTab()) => {
+      const tabId = newTab(cwd);
       const leafId = await launchInSession(command, {
         findLeafId: () => {
           const tab = tabsRef.current.find((x) => x.id === tabId);
@@ -563,21 +563,37 @@ export default function App() {
     if (cwd) setPiPicker({ open: true, cwd });
   }, [inheritedCwdForNewTab]);
 
+  const launchPi = useCallback(
+    async (command: string, cwd?: string) => {
+      const leafId = await launchInNewTab(command, cwd);
+      return leafId !== null &&
+        (await waitUntil(() => isLeafRunningPi(leafId), PI_START_TIMEOUT_MS))
+        ? leafId
+        : null;
+    },
+    [launchInNewTab],
+  );
+
+  const openPiInTerminal = useCallback(
+    async (launch: string, cwd: string, command: string) => {
+      const leafId = await launchPi(launch, cwd);
+      if (leafId === null || !pasteIntoPi(leafId, command)) {
+        toast.error("Could not open the command in a terminal", {
+          description: "Pi did not start in time.",
+        });
+      }
+    },
+    [launchPi],
+  );
+
   // Shared by sends made while Pi is still starting, so they open only one.
   const startingPiRef = useRef<Promise<number | null> | null>(null);
   const startPi = useCallback(() => {
-    startingPiRef.current ??= openPi()
-      .then(async (leafId) =>
-        leafId !== null &&
-        (await waitUntil(() => isLeafRunningPi(leafId), PI_START_TIMEOUT_MS))
-          ? leafId
-          : null,
-      )
-      .finally(() => {
-        startingPiRef.current = null;
-      });
+    startingPiRef.current ??= launchPi("pi").finally(() => {
+      startingPiRef.current = null;
+    });
     return startingPiRef.current;
-  }, [openPi]);
+  }, [launchPi]);
 
   const sendToPi = useCallback(
     async (path: string, lines?: LineRange | null) => {
@@ -1515,6 +1531,7 @@ export default function App() {
                         home={home}
                         onPiTitle={handlePiTitle}
                         onOpenPiFile={openFileTab}
+                        onOpenPiInTerminal={openPiInTerminal}
                       />
                     </div>
 

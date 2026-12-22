@@ -489,3 +489,131 @@ it("empties the conversation for a new session unless it was cancelled", () => {
     nextItemId: 2,
   });
 });
+
+describe("extension commands", () => {
+  const send = (key = 1, value = "/mcp"): PiConversationEvent => ({
+    type: "client_command_sent",
+    key,
+    text: value,
+  });
+  const answer = (handled = true, key = 1): PiConversationEvent => ({
+    type: "client_command_answered",
+    key,
+    handled,
+  });
+  const notify = (message: string, notifyType?: string) =>
+    ui({ method: "notify", message, notifyType });
+  const command = (output: string, interactive = false) => ({
+    kind: "command",
+    text: "/mcp",
+    output,
+    interactive,
+  });
+
+  it("collects output during and after the command", () => {
+    const events = [send(), notify("\u001b[1mone\u001b[0m\r\ntwo", "info")];
+    expect(run(events).items).toEqual([]);
+    expect(run([...events, answer(), notify("three")]).items).toMatchObject([
+      command("one\ntwo\nthree"),
+    ]);
+  });
+
+  it("leaves a command without output empty", () => {
+    expect(run([send(), answer()]).items).toMatchObject([command("")]);
+  });
+
+  it("keeps warnings and errors out of the output", () => {
+    const state = run([
+      send(),
+      notify("careful", "warning"),
+      answer(),
+      notify("broken", "error"),
+    ]);
+    expect(state.items).toMatchObject([command("")]);
+    expect(state.notifications).toHaveLength(2);
+  });
+
+  it("hides info messages at startup and after a later prompt", () => {
+    const state = run([
+      notify("hello"),
+      send(),
+      answer(),
+      end(user("hi")),
+      notify("late"),
+    ]);
+    expect(state.items).toMatchObject([
+      command(""),
+      { kind: "user", text: "hi" },
+    ]);
+  });
+
+  it("puts a command before what arrived while it ran", () => {
+    const state = run([
+      end(user("before")),
+      send(1),
+      end(user("during")),
+      send(2),
+      answer(true, 1),
+      answer(true, 2),
+    ]);
+    expect(state.items.map(({ kind }) => kind)).toEqual([
+      "user",
+      "command",
+      "user",
+      "command",
+    ]);
+  });
+
+  it("adds nothing for a prompt template", () => {
+    const state = run([
+      send(1, "/review"),
+      notify("loading"),
+      answer(false),
+      end(user("Review this")),
+    ]);
+    expect(state.items).toMatchObject([{ kind: "user", text: "Review this" }]);
+    expect(state.pendingCommands).toEqual([]);
+  });
+
+  it("notes a dialog or a screen, during or after the command", () => {
+    const dialog = ui({ method: "input", title: "Name?" });
+    const screen: PiConversationEvent = { type: "client_screen_opened" };
+    for (const event of [dialog, screen]) {
+      for (const events of [
+        [send(), event, answer()],
+        [send(), answer(), event],
+      ])
+        expect(run(events).items).toMatchObject([command("", true)]);
+    }
+  });
+
+  it("limits the output to 400 lines", () => {
+    const lines = Array.from({ length: 401 }, (_, i) => `line ${i + 1}`);
+    const output = (events: PiConversationEvent[]) => {
+      const item = last(run([send(), ...events, answer()]));
+      return item.kind === "command" ? item.output.split("\n") : [];
+    };
+    const full = lines.slice(0, 400);
+    expect(output([notify(full.join("\n"))])).toEqual(full);
+    const cut = [...lines.slice(0, 399), "(output shortened)"];
+    expect(output([notify(lines.join("\n"))])).toEqual(cut);
+    expect(output([notify(lines.join("\n")), notify("more")])).toEqual(cut);
+  });
+
+  it("forgets finished and running commands with a new session", () => {
+    const state = run([
+      send(1),
+      answer(true, 1),
+      send(2),
+      {
+        type: "response",
+        command: "new_session",
+        success: true,
+        data: { cancelled: false },
+      },
+      answer(true, 2),
+      notify("late"),
+    ]);
+    expect(state.items).toEqual([]);
+  });
+});
