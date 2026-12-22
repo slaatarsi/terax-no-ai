@@ -7,6 +7,7 @@ pub mod fs;
 pub mod git;
 pub mod history;
 pub mod lsp;
+pub mod pi;
 pub mod proc;
 pub mod pty;
 pub mod runtime;
