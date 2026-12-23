@@ -128,6 +128,7 @@ export type Preferences = {
   terminalFontSize: number;
   piFontSize: number;
   piFontWeight: string;
+  piExpandWork: boolean;
   terminalScrollback: number;
   confirmCloseRunningTerminal: boolean;
   lastWslDistro: string | null;
@@ -200,6 +201,7 @@ const KEY_TERMINAL_LETTER_SPACING = "terminalLetterSpacing";
 const KEY_TERMINAL_FONT_SIZE = "terminalFontSize";
 const KEY_PI_FONT_SIZE = "piFontSize";
 const KEY_PI_FONT_WEIGHT = "piFontWeight";
+const KEY_PI_EXPAND_WORK = "piExpandWork";
 const KEY_TERMINAL_SCROLLBACK = "terminalScrollback";
 const KEY_CONFIRM_CLOSE_RUNNING_TERMINAL = "confirmCloseRunningTerminal";
 const KEY_LAST_WSL_DISTRO = "lastWslDistro";
@@ -274,7 +276,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalLetterSpacing: 0,
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
   piFontSize: 15,
-  piFontWeight: "500",
+  piFontWeight: "normal",
+  piExpandWork: false,
   terminalScrollback: TERMINAL_SCROLLBACK_DEFAULT,
   confirmCloseRunningTerminal: true,
   lastWslDistro: null,
@@ -383,6 +386,8 @@ export async function loadPreferences(): Promise<Preferences> {
     piFontWeight: coerceFontWeight(
       get<string>(KEY_PI_FONT_WEIGHT) ?? DEFAULT_PREFERENCES.piFontWeight,
     ),
+    piExpandWork:
+      get<boolean>(KEY_PI_EXPAND_WORK) ?? DEFAULT_PREFERENCES.piExpandWork,
     terminalScrollback: clampScrollback(
       get<number>(KEY_TERMINAL_SCROLLBACK) ??
         DEFAULT_PREFERENCES.terminalScrollback,
@@ -614,6 +619,10 @@ export async function setPiFontWeight(value: string): Promise<void> {
   await writePref(KEY_PI_FONT_WEIGHT, coerceFontWeight(value));
 }
 
+export async function setPiExpandWork(value: boolean): Promise<void> {
+  await writePref(KEY_PI_EXPAND_WORK, value);
+}
+
 export async function setTerminalFontSize(value: number): Promise<void> {
   const clamped = Number.isFinite(value)
     ? Math.min(
@@ -736,6 +745,7 @@ export async function onPreferencesChange(
     [KEY_TERMINAL_FONT_SIZE]: "terminalFontSize",
     [KEY_PI_FONT_SIZE]: "piFontSize",
     [KEY_PI_FONT_WEIGHT]: "piFontWeight",
+    [KEY_PI_EXPAND_WORK]: "piExpandWork",
     [KEY_TERMINAL_SCROLLBACK]: "terminalScrollback",
     [KEY_CONFIRM_CLOSE_RUNNING_TERMINAL]: "confirmCloseRunningTerminal",
     [KEY_LAST_WSL_DISTRO]: "lastWslDistro",

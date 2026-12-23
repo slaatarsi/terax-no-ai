@@ -1,26 +1,32 @@
 import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { MarkdownLink } from "@/modules/markdown/MarkdownLink";
 import { MarkdownCode } from "@/modules/markdown/markdown-code";
-import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import { memo } from "react";
 import { Streamdown } from "streamdown";
-import type {
-  PiAssistantItem,
-  PiCommandItem,
-  PiNoticeItem,
-} from "./lib/conversation";
+import { blockSegments, type PiSegment } from "./lib/activity";
+import type { PiCommandItem, PiNoticeItem } from "./lib/conversation";
 import { type PiPromptBlock, samePromptBlock } from "./lib/view";
-import { PiToolRow } from "./PiToolRow";
+import { PiActivity } from "./PiActivity";
+
+/** One centred column of about 85 characters that grows with the font size. */
+export const CONVERSATION_COLUMN =
+  "mx-auto w-full max-w-[calc(var(--text-sm)*46)]";
 
 const components = { a: MarkdownLink, code: MarkdownCode };
+
+// Attribute selectors outrank the classes Streamdown puts on its own elements.
+const MARKDOWN_STYLE = cn(
+  "text-sm leading-[1.65] wrap-break-word [&_pre]:text-xs",
+  "[&_[data-streamdown^=heading-]]:mt-[1.5em] [&_[data-streamdown^=heading-]]:mb-[0.5em]",
+  "[&_[data-streamdown^=heading-]]:text-[1em] [&_[data-streamdown^=heading-]]:leading-[1.35]",
+  "[&_h1[data-streamdown]]:text-[1.35em] [&_h2[data-streamdown]]:text-[1.2em] [&_h3[data-streamdown]]:text-[1.08em]",
+  "[&_[data-streamdown=ordered-list]]:list-outside [&_[data-streamdown=ordered-list]]:pl-[1.75em]",
+  "[&_[data-streamdown=unordered-list]]:list-outside [&_[data-streamdown=unordered-list]]:pl-[1.75em]",
+  "marker:text-muted-foreground [&_[data-streamdown=blockquote]]:not-italic",
+  "[&>*:first-child]:mt-0! [&>*:last-child]:mb-0!",
+);
 
 const TextPart = memo(function TextPart({
   text,
@@ -31,7 +37,7 @@ const TextPart = memo(function TextPart({
 }) {
   return (
     <Streamdown
-      className="text-sm [&_pre]:text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+      className={MARKDOWN_STYLE}
       components={components}
       mode={streaming ? "streaming" : "static"}
       parseIncompleteMarkdown={streaming}
@@ -40,74 +46,6 @@ const TextPart = memo(function TextPart({
     </Streamdown>
   );
 });
-
-const ThinkingPart = memo(function ThinkingPart({ text }: { text: string }) {
-  return (
-    <Collapsible defaultOpen>
-      <CollapsibleTrigger className="group flex items-center gap-1.5 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
-        <HugeiconsIcon
-          icon={ArrowRight01Icon}
-          size={12}
-          className="group-data-[state=open]:rotate-90"
-        />
-        Thinking
-      </CollapsibleTrigger>
-      <CollapsibleContent className="mt-1 ml-1.5 border-l border-border/60 pl-3 text-xs whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-        {text}
-      </CollapsibleContent>
-    </Collapsible>
-  );
-});
-
-function AssistantMessage({
-  item,
-  runs,
-  live,
-}: {
-  item: PiAssistantItem;
-  runs: PiPromptBlock["runs"];
-  live: boolean;
-}) {
-  const pending = live && (item.streaming || item.stopReason === "toolUse");
-  return (
-    <>
-      {item.blocks.map((part, index) => {
-        if (part.type === "toolCall") {
-          return (
-            <PiToolRow
-              key={part.id}
-              name={part.name}
-              args={part.args}
-              run={runs[part.id]}
-              pending={pending}
-            />
-          );
-        }
-        if (!part.text.trim()) return null;
-        // Pi only ever appends blocks, so the position identifies them.
-        const key = `${part.type}-${index}`;
-        return part.type === "text" ? (
-          <TextPart
-            key={key}
-            text={part.text}
-            streaming={item.streaming && index === item.blocks.length - 1}
-          />
-        ) : (
-          <ThinkingPart key={key} text={part.text} />
-        );
-      })}
-      {item.stopReason === "aborted" ? (
-        <p className="text-xs text-muted-foreground">Stopped</p>
-      ) : (
-        item.error && (
-          <p className="text-xs whitespace-pre-wrap text-destructive [overflow-wrap:anywhere]">
-            {item.error}
-          </p>
-        )
-      )}
-    </>
-  );
-}
 
 function noticeText(item: PiNoticeItem): string {
   if (item.notice !== "compaction" || item.status === "failed") {
@@ -181,6 +119,38 @@ function CommandOutput({
   );
 }
 
+function Segment({
+  segment,
+  onOpenInTerminal,
+}: {
+  segment: PiSegment;
+  onOpenInTerminal: (command: string) => void;
+}) {
+  switch (segment.type) {
+    case "activity":
+      return <PiActivity {...segment} />;
+    case "text":
+      return <TextPart text={segment.text} streaming={segment.streaming} />;
+    case "stopped":
+      return <p className="text-xs text-muted-foreground">Stopped</p>;
+    case "error":
+      return (
+        <p className="text-xs whitespace-pre-wrap text-destructive [overflow-wrap:anywhere]">
+          {segment.text}
+        </p>
+      );
+    case "item":
+      return segment.item.kind === "command" ? (
+        <CommandOutput
+          item={segment.item}
+          onOpenInTerminal={onOpenInTerminal}
+        />
+      ) : (
+        <Notice item={segment.item} />
+      );
+  }
+}
+
 type PromptBlockProps = {
   block: PiPromptBlock;
   /** The run in progress belongs to this block. */
@@ -191,29 +161,20 @@ type PromptBlockProps = {
 export const PromptBlock = memo(
   function PromptBlock({ block, live, onOpenInTerminal }: PromptBlockProps) {
     return (
-      <article className="flex flex-col gap-3 border-b border-border/60 px-4 py-3 select-text last:border-b-0">
+      <article
+        className={cn(
+          CONVERSATION_COLUMN,
+          "flex flex-col gap-3 border-b border-border/60 px-4 py-5 select-text last:border-b-0",
+        )}
+      >
         {block.prompt && <PromptText text={block.prompt.text} />}
-        {block.items.map((item) => {
-          if (item.kind === "assistant") {
-            return (
-              <AssistantMessage
-                key={item.id}
-                item={item}
-                runs={block.runs}
-                live={live}
-              />
-            );
-          }
-          return item.kind === "command" ? (
-            <CommandOutput
-              key={item.id}
-              item={item}
-              onOpenInTerminal={onOpenInTerminal}
-            />
-          ) : (
-            <Notice key={item.id} item={item} />
-          );
-        })}
+        {blockSegments(block, live).map((segment) => (
+          <Segment
+            key={segment.id}
+            segment={segment}
+            onOpenInTerminal={onOpenInTerminal}
+          />
+        ))}
       </article>
     );
   },
