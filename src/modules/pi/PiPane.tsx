@@ -242,16 +242,13 @@ export function PiPaneView({
       />
       <Widgets widgets={widgets} placement="belowEditor" />
       {(model || usage.length > 0 || statusTexts.length > 0) && (
-        <footer className="flex shrink-0 flex-wrap items-center gap-x-3 px-4 pb-2 text-xs text-muted-foreground">
+        // Smaller than the conversation, at any font size setting.
+        <footer className="flex shrink-0 flex-wrap items-center gap-x-3 px-4 pb-2 text-[length:max(11px,calc(var(--text-xs)-2px))] text-muted-foreground">
           {usage.map(({ label, text, level }) => (
             <span
               key={label}
               title={label}
-              className={cn(
-                // Smaller than the rest of the footer, at any font size setting.
-                "text-[length:max(11px,calc(var(--text-xs)-2px))] tabular-nums",
-                level && USAGE_COLORS[level],
-              )}
+              className={cn("tabular-nums", level && USAGE_COLORS[level])}
             >
               {text}
             </span>

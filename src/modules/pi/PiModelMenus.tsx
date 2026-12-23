@@ -214,7 +214,7 @@ function Menu({
           disabled={disabled}
           aria-label={`${label}: ${value}`}
           title={label}
-          className="min-w-0 gap-1 rounded-md px-1.5 text-xs"
+          className="min-w-0 gap-1 rounded-md px-1.5 text-[length:inherit]"
         >
           <span className="truncate">{value}</span>
           <HugeiconsIcon
