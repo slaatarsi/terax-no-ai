@@ -16,6 +16,7 @@ import {
   setConfirmCloseRunningTerminal,
   setDefaultWorkspaceEnv,
   setExplorerGitDecorations,
+  setPiExpandWork,
   setPiFontSize,
   setPiFontWeight,
   setRestoreWindowState,
@@ -105,6 +106,7 @@ export function GeneralSection() {
   const terminalFontSize = usePreferencesStore((s) => s.terminalFontSize);
   const piFontSize = usePreferencesStore((s) => s.piFontSize);
   const piFontWeight = usePreferencesStore((s) => s.piFontWeight);
+  const piExpandWork = usePreferencesStore((s) => s.piExpandWork);
   const terminalScrollback = usePreferencesStore((s) => s.terminalScrollback);
   const confirmCloseRunningTerminal = usePreferencesStore(
     (s) => s.confirmCloseRunningTerminal,
@@ -536,6 +538,15 @@ export function GeneralSection() {
               ))}
             </SelectContent>
           </Select>
+        </SettingRow>
+        <SettingRow
+          title="Show all work"
+          description="Keep Pi's thinking and tool output open in Pi tabs."
+        >
+          <Switch
+            checked={piExpandWork}
+            onCheckedChange={(v) => void setPiExpandWork(v)}
+          />
         </SettingRow>
       </div>
 

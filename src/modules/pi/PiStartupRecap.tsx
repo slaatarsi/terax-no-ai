@@ -1,7 +1,9 @@
 import { PiLogoIcon } from "@/components/piLogoIcon";
+import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { PiCommandInfo } from "./lib/protocol";
 import { type PiStartup, startupSections } from "./lib/startup";
+import { CONVERSATION_COLUMN } from "./PiMessage";
 
 type Props = {
   startup: PiStartup;
@@ -14,7 +16,10 @@ export function PiStartupRecap({ startup, commands, notices }: Props) {
   return (
     <section
       aria-label="Pi startup"
-      className="flex flex-col gap-3 px-4 pt-3 text-sm text-foreground/85 select-text"
+      className={cn(
+        CONVERSATION_COLUMN,
+        "flex flex-col gap-3 px-4 pt-3 text-sm text-foreground/85 select-text",
+      )}
     >
       <p className="flex items-center gap-2 font-semibold text-foreground">
         <HugeiconsIcon icon={PiLogoIcon} size={16} className="shrink-0" />

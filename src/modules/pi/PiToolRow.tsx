@@ -29,14 +29,13 @@ const TOOL_LABEL: Record<PiToolState, string> = {
   failed: "Failed",
 };
 
-/** Shown with their details; other tools only when they fail. */
-const OPEN_TOOLS = new Set(["read", "write", "edit", "bash"]);
-
 type Props = {
   name: string;
   args: unknown;
   run: PiToolRun | undefined;
   pending: boolean;
+  /** Until the user toggles it. A failed call is always open at first. */
+  open: boolean;
 };
 
 export const PiToolRow = memo(function PiToolRow({
@@ -44,6 +43,7 @@ export const PiToolRow = memo(function PiToolRow({
   args,
   run,
   pending,
+  open,
 }: Props) {
   const openFile = useContext(PiOpenFileContext);
   const [toggled, setToggled] = useState<boolean | null>(null);
@@ -52,7 +52,7 @@ export const PiToolRow = memo(function PiToolRow({
   const summary = summarizeToolArgs(args);
   return (
     <Collapsible
-      open={toggled ?? (OPEN_TOOLS.has(name) || state === "failed")}
+      open={toggled ?? (open || state === "failed")}
       onOpenChange={setToggled}
       className="min-w-0 font-mono text-xs"
     >
@@ -154,7 +154,7 @@ function Section({
           fromEnd ? "flex-col-reverse" : "flex-col",
         )}
       >
-        <pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+        <pre className="leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere]">
           {label === "Changes"
             ? text.split("\n").map((line, index) => (
                 <span

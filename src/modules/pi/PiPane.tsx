@@ -6,6 +6,7 @@ import { usePreferencesStore } from "@/modules/settings/preferences";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
+import { PiExpandWorkContext } from "./lib/activity";
 import type { PiWidget } from "./lib/conversation";
 import type { PiDialogAnswer } from "./lib/dialogs";
 import type { PiScreen } from "./lib/extensionScreens";
@@ -24,6 +25,7 @@ import { PiConversationView } from "./PiConversationView";
 import { PiDialog } from "./PiDialog";
 import { PiExtensionScreen } from "./PiExtensionScreen";
 import { PiGitContext } from "./PiGitContext";
+import { CONVERSATION_COLUMN } from "./PiMessage";
 import { PiModelMenus } from "./PiModelMenus";
 import { PiPromptBox } from "./PiPromptBox";
 import { PiStartupRecap } from "./PiStartupRecap";
@@ -173,6 +175,7 @@ export function PiPaneView({
 }: ViewProps) {
   const fontSize = usePreferencesStore((s) => s.piFontSize);
   const fontWeight = usePreferencesStore((s) => s.piFontWeight);
+  const expandWork = usePreferencesStore((s) => s.piExpandWork);
   const { model, dialogs, stats } = conversation;
   const usage = stats ? usageParts(stats) : [];
   const dialog: PiDialogRequest | undefined = dialogs[0];
@@ -200,16 +203,18 @@ export function PiPaneView({
         <span className="shrink-0">{profile ?? "pi"}</span>
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
-        <PiConversationView
-          conversation={conversation}
-          onOpenInTerminal={onOpenInTerminal}
-        >
-          <SessionState
+        <PiExpandWorkContext value={expandWork}>
+          <PiConversationView
             conversation={conversation}
-            startError={startError}
-            onRestart={onRestart}
-          />
-        </PiConversationView>
+            onOpenInTerminal={onOpenInTerminal}
+          >
+            <SessionState
+              conversation={conversation}
+              startError={startError}
+              onRestart={onRestart}
+            />
+          </PiConversationView>
+        </PiExpandWorkContext>
         {screens.map((screen, index) => (
           <PiExtensionScreen
             key={screen.id}
@@ -304,7 +309,13 @@ function SessionState({
       : "Pi could not start";
     const detail = exit ? exit.stderrTail : startError;
     return (
-      <div role="alert" className="flex flex-col items-start gap-2 px-4 py-3">
+      <div
+        role="alert"
+        className={cn(
+          CONVERSATION_COLUMN,
+          "flex flex-col items-start gap-2 px-4 py-3",
+        )}
+      >
         <p className="text-sm font-medium">{heading}</p>
         {detail && (
           <pre className="max-h-48 w-full overflow-auto text-xs whitespace-pre-wrap text-destructive select-text [overflow-wrap:anywhere]">
@@ -319,7 +330,12 @@ function SessionState({
   }
   if (status === "starting") {
     return (
-      <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+      <p
+        className={cn(
+          CONVERSATION_COLUMN,
+          "flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground",
+        )}
+      >
         <Spinner className="size-3" />
         Starting Pi
       </p>
@@ -335,7 +351,12 @@ function SessionState({
             notices={conversation.startupNotices}
           />
         )}
-        <p className="px-4 py-3 text-sm text-muted-foreground">
+        <p
+          className={cn(
+            CONVERSATION_COLUMN,
+            "px-4 py-3 text-sm text-muted-foreground",
+          )}
+        >
           Ask Pi something about this project.
         </p>
       </>
