@@ -54,28 +54,26 @@ export function PiMenu({
         onCloseAutoFocus={(event) => event.preventDefault()}
       >
         <DropdownMenuGroup>
-          <DropdownMenuItem onSelect={() => onLaunch("pi")}>
+          <DropdownMenuItem
+            disabled={tabDisabled}
+            onSelect={() => onOpenTab(null)}
+          >
             Open Pi
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onLaunch("pi --resume")}>
-            Resume session
+          <DropdownMenuItem disabled={tabDisabled} onSelect={onResumeTab}>
+            Resume session...
           </DropdownMenuItem>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger
-              disabled={tabDisabled}
-              className="data-disabled:pointer-events-none data-disabled:opacity-50"
-            >
-              Open as Pi tab
-            </DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>Open in terminal</DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent>
-                <DropdownMenuItem onSelect={() => onOpenTab(null)}>
+                <DropdownMenuItem onSelect={() => onLaunch("pi")}>
                   Pi
                 </DropdownMenuItem>
                 {profiles.map((profile) => (
                   <DropdownMenuItem
                     key={profile}
-                    onSelect={() => onOpenTab(profile)}
+                    onSelect={() => onLaunch(profile)}
                   >
                     {profile}
                   </DropdownMenuItem>
@@ -83,8 +81,8 @@ export function PiMenu({
               </DropdownMenuSubContent>
             </DropdownMenuPortal>
           </DropdownMenuSub>
-          <DropdownMenuItem disabled={tabDisabled} onSelect={onResumeTab}>
-            Resume in Pi tab...
+          <DropdownMenuItem onSelect={() => onLaunch("pi --resume")}>
+            Resume in terminal
           </DropdownMenuItem>
         </DropdownMenuGroup>
         {profiles.length > 0 && (
@@ -95,7 +93,8 @@ export function PiMenu({
               {profiles.map((profile) => (
                 <DropdownMenuItem
                   key={profile}
-                  onSelect={() => onLaunch(profile)}
+                  disabled={tabDisabled}
+                  onSelect={() => onOpenTab(profile)}
                 >
                   {profile}
                 </DropdownMenuItem>
