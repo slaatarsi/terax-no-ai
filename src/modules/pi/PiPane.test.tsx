@@ -54,7 +54,7 @@ const bash: PiToolRun = {
 
 const talk: Partial<PiConversation> = {
   status: "running",
-  model: "Some Model",
+  model: { provider: "p", id: "some", name: "Some Model" },
   thinkingLevel: "medium",
   statusTexts: { ext: "ext ready" },
   tools: { t1: bash },
@@ -137,7 +137,7 @@ it("shows what Pi loaded until the conversation starts", () => {
   expect(render({ ...recap, items: talk.items })).not.toContain("Pi v1.2.3");
 });
 
-it("shows text as Markdown, thinking collapsed and tools as a row", () => {
+it("shows text as Markdown, thinking expanded and tools as a row", () => {
   const html = render(talk);
   for (const text of [
     "List the files",
@@ -148,12 +148,12 @@ it("shows text as Markdown, thinking collapsed and tools as a row", () => {
     'aria-label="Done"',
     'aria-label="Send prompt"',
     'aria-label="Stop Pi"',
-    "Some Model",
-    "Thinking: medium",
+    "Model: Some Model",
+    "Effort: medium",
     "ext ready",
   ])
     expect(html).toContain(text);
-  expect(html).not.toContain("secret reasoning");
+  expect(html).toContain("secret reasoning");
 });
 
 it("shows running and failed tools", () => {
@@ -212,15 +212,32 @@ it("renders the output of a failed tool, expanded, as plain text", () => {
   expect(html).toContain('aria-label="Command"');
 });
 
-it("keeps a finished tool collapsed", () => {
-  const html = render({
-    ...talk,
-    tools: {
-      t1: { ...bash, result: { content: [{ type: "text", text: "a.txt" }] } },
-    },
-  });
-  expect(html).toContain('aria-expanded="false"');
-  expect(html).not.toContain("a.txt");
+it("expands finished built-in tools and collapses others", () => {
+  const withTool = (name: string) =>
+    render({
+      ...talk,
+      items: [
+        {
+          kind: "assistant",
+          id: 2,
+          blocks: [{ type: "toolCall", id: "t1", name, args: {} }],
+          streaming: false,
+          stopReason: "toolUse",
+          error: null,
+        },
+      ],
+      tools: {
+        t1: {
+          ...bash,
+          name,
+          result: { content: [{ type: "text", text: "a.txt" }] },
+        },
+      },
+    });
+  for (const name of ["read", "write", "edit", "bash"]) {
+    expect(withTool(name)).toContain("a.txt");
+  }
+  expect(withTool("web_search")).not.toContain("a.txt");
 });
 
 it("shows the first of two dialogs", () => {

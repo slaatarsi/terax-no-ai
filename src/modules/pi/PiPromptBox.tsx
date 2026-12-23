@@ -3,6 +3,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  type ClipboardEvent,
   type KeyboardEvent,
   useEffect,
   useId,
@@ -12,6 +13,11 @@ import {
   useState,
 } from "react";
 import type { PiConversation } from "./lib/conversation";
+import {
+  insertAtSelection,
+  pastedImages,
+  savePastedImages,
+} from "./lib/pasteImage";
 import {
   acceptSuggestion,
   findToken,
@@ -135,6 +141,30 @@ export function PiPromptBox({
     if (result.error) setError(result.error);
   };
 
+  const onPaste = async (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const images = pastedImages(event.clipboardData);
+    if (images.length === 0) return;
+    event.preventDefault();
+    setError(null);
+    try {
+      const paths = await savePastedImages(images);
+      // Read only now: the text can have changed while the images were saved.
+      const input = inputRef.current;
+      if (!input) return;
+      const next = insertAtSelection(
+        input.value,
+        input.selectionStart,
+        input.selectionEnd,
+        paths.join(" "),
+      );
+      nextCursorRef.current = next.cursor;
+      setDraft(next.draft);
+      setCursor(next.cursor);
+    } catch (e) {
+      setError(`Could not paste the image: ${errorText(e)}`);
+    }
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (open) {
       const item = items[selected];
@@ -186,7 +216,7 @@ export function PiPromptBox({
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open ? `${listId}-${selected}` : undefined}
           placeholder={running ? "Steer Pi, or press Escape to stop" : "Ask Pi"}
-          className="max-h-48 min-h-8 rounded-lg px-3 py-1.5"
+          className="max-h-48 min-h-8 rounded-lg px-3 py-1.5 text-sm"
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value);
@@ -196,6 +226,7 @@ export function PiPromptBox({
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={onKeyDown}
+          onPaste={(event) => void onPaste(event)}
         />
         {running && (
           <Button

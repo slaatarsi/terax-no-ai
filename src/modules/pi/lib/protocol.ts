@@ -64,7 +64,7 @@ export type PiAssistantDelta =
     };
 
 export type PiSessionState = {
-  model?: { id: string; name?: string };
+  model?: PiModel;
   thinkingLevel: string;
   isStreaming: boolean;
   sessionId: string;
@@ -208,6 +208,8 @@ export type PiCommand =
   | { type: "get_commands" }
   | { type: "get_available_models" }
   | { type: "set_model"; provider: string; modelId: string }
+  | { type: "set_thinking_level"; level: string }
+  | { type: "get_available_thinking_levels" }
   | { type: "set_session_name"; name: string }
   | { type: "new_session" }
   | { type: "compact"; customInstructions?: string };
@@ -222,6 +224,8 @@ export type PiResponseData = {
   get_commands: { commands: PiCommandInfo[] };
   get_available_models: { models: PiModel[] };
   set_model: PiModel;
+  set_thinking_level: undefined;
+  get_available_thinking_levels: { levels: string[] };
   set_session_name: undefined;
   new_session: { cancelled: boolean };
   compact: unknown;

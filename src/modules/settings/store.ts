@@ -126,6 +126,8 @@ export type Preferences = {
   terminalShell: string;
   terminalLetterSpacing: number;
   terminalFontSize: number;
+  piFontSize: number;
+  piFontWeight: string;
   terminalScrollback: number;
   confirmCloseRunningTerminal: boolean;
   lastWslDistro: string | null;
@@ -196,6 +198,8 @@ const KEY_TERMINAL_FONT_WEIGHT = "terminalFontWeight";
 const KEY_TERMINAL_SHELL = "terminalShell";
 const KEY_TERMINAL_LETTER_SPACING = "terminalLetterSpacing";
 const KEY_TERMINAL_FONT_SIZE = "terminalFontSize";
+const KEY_PI_FONT_SIZE = "piFontSize";
+const KEY_PI_FONT_WEIGHT = "piFontWeight";
 const KEY_TERMINAL_SCROLLBACK = "terminalScrollback";
 const KEY_CONFIRM_CLOSE_RUNNING_TERMINAL = "confirmCloseRunningTerminal";
 const KEY_LAST_WSL_DISTRO = "lastWslDistro";
@@ -218,6 +222,8 @@ const TERMINAL_FONT_SIZE_MAX = 32;
 export const TERMINAL_FONT_SIZES = [
   10, 12, 13, 14, 15, 16, 18, 20, 22, 24,
 ] as const;
+
+export const PI_FONT_SIZES = [12, 13, 14, 15, 16, 17, 18, 20, 22] as const;
 
 export const EDITOR_FONT_SIZE_DEFAULT = 13;
 export const EDITOR_FONT_SIZE_MIN = 8;
@@ -267,6 +273,8 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalShell: "",
   terminalLetterSpacing: 0,
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
+  piFontSize: 15,
+  piFontWeight: "500",
   terminalScrollback: TERMINAL_SCROLLBACK_DEFAULT,
   confirmCloseRunningTerminal: true,
   lastWslDistro: null,
@@ -371,6 +379,10 @@ export async function loadPreferences(): Promise<Preferences> {
     terminalFontSize:
       get<number>(KEY_TERMINAL_FONT_SIZE) ??
       DEFAULT_PREFERENCES.terminalFontSize,
+    piFontSize: coercePiFontSize(get<unknown>(KEY_PI_FONT_SIZE)),
+    piFontWeight: coerceFontWeight(
+      get<string>(KEY_PI_FONT_WEIGHT) ?? DEFAULT_PREFERENCES.piFontWeight,
+    ),
     terminalScrollback: clampScrollback(
       get<number>(KEY_TERMINAL_SCROLLBACK) ??
         DEFAULT_PREFERENCES.terminalScrollback,
@@ -587,6 +599,21 @@ export async function setTerminalLetterSpacing(value: number): Promise<void> {
   await writePref(KEY_TERMINAL_LETTER_SPACING, clamped);
 }
 
+export function coercePiFontSize(value: unknown): number {
+  return (
+    PI_FONT_SIZES.find((size) => size === value) ??
+    DEFAULT_PREFERENCES.piFontSize
+  );
+}
+
+export async function setPiFontSize(value: number): Promise<void> {
+  await writePref(KEY_PI_FONT_SIZE, coercePiFontSize(value));
+}
+
+export async function setPiFontWeight(value: string): Promise<void> {
+  await writePref(KEY_PI_FONT_WEIGHT, coerceFontWeight(value));
+}
+
 export async function setTerminalFontSize(value: number): Promise<void> {
   const clamped = Number.isFinite(value)
     ? Math.min(
@@ -707,6 +734,8 @@ export async function onPreferencesChange(
     [KEY_TERMINAL_SHELL]: "terminalShell",
     [KEY_TERMINAL_LETTER_SPACING]: "terminalLetterSpacing",
     [KEY_TERMINAL_FONT_SIZE]: "terminalFontSize",
+    [KEY_PI_FONT_SIZE]: "piFontSize",
+    [KEY_PI_FONT_WEIGHT]: "piFontWeight",
     [KEY_TERMINAL_SCROLLBACK]: "terminalScrollback",
     [KEY_CONFIRM_CLOSE_RUNNING_TERMINAL]: "confirmCloseRunningTerminal",
     [KEY_LAST_WSL_DISTRO]: "lastWslDistro",

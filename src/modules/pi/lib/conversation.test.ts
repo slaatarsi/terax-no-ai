@@ -384,7 +384,7 @@ describe("session state", () => {
       status: "idle",
       sessionId: "s1",
       sessionName: "my work",
-      model: "Opus",
+      model: { id: "opus", name: "Opus" },
       thinkingLevel: "high",
     });
   });

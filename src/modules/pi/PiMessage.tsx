@@ -31,7 +31,7 @@ const TextPart = memo(function TextPart({
 }) {
   return (
     <Streamdown
-      className="text-sm [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
+      className="text-sm [&_pre]:text-xs [&>*:first-child]:mt-0 [&>*:last-child]:mb-0"
       components={components}
       mode={streaming ? "streaming" : "static"}
       parseIncompleteMarkdown={streaming}
@@ -43,7 +43,7 @@ const TextPart = memo(function TextPart({
 
 const ThinkingPart = memo(function ThinkingPart({ text }: { text: string }) {
   return (
-    <Collapsible>
+    <Collapsible defaultOpen>
       <CollapsibleTrigger className="group flex items-center gap-1.5 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
         <HugeiconsIcon
           icon={ArrowRight01Icon}
@@ -134,7 +134,7 @@ function Notice({ item }: { item: PiNoticeItem }) {
 
 function PromptText({ text }: { text: string }) {
   return (
-    <div className="flex items-start gap-2 text-sm font-medium">
+    <div className="flex items-start gap-2 text-sm font-semibold">
       <span aria-hidden className="text-primary/80 select-none">
         ❯
       </span>
