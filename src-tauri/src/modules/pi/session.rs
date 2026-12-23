@@ -395,6 +395,7 @@ mod tests {
         session: Arc<PiSession>,
         records: mpsc::Receiver<Vec<u8>>,
         screens: Vec<serde_json::Value>,
+        sequences: Vec<serde_json::Value>,
         request: String,
     }
 
@@ -426,6 +427,10 @@ mod tests {
                     let line = value["widgetLines"][0].as_str().unwrap();
                     value = serde_json::from_str(line).unwrap();
                     self.screens.push(value.clone());
+                }
+                if value["widgetKey"] == "terax:sequence" {
+                    let line = value["widgetLines"][0].as_str().unwrap();
+                    self.sequences.push(serde_json::from_str(line).unwrap());
                 }
                 if matches(&value) {
                     return;
@@ -460,6 +465,16 @@ mod tests {
             });
             self.wait("open", |v| *v == open);
             self.wait_request(id);
+        }
+
+        fn set_sequence(&self, status: &str) {
+            self.send(serde_json::json!({
+                "type": "prompt", "message": format!("/fake-sequence {status}")
+            }));
+        }
+
+        fn wait_sequence(&mut self) {
+            self.wait("sequence", |v| v["widgetKey"] == "terax:sequence");
         }
 
         fn wait_result(&mut self, id: u64, result: &str) {
@@ -508,6 +523,7 @@ mod tests {
             session,
             records,
             screens: Vec::new(),
+            sequences: Vec::new(),
             request: String::new(),
         };
 
@@ -544,8 +560,23 @@ mod tests {
         pi.open("error", 5);
         pi.wait_result(5, "error=boom disposed=0");
 
+        // Longer than the interval at which the helper looks for changes.
+        let several_looks = Duration::from_millis(2500);
+        pi.set_sequence("running");
+        pi.wait_sequence();
+        pi.set_sequence("running");
+        std::thread::sleep(several_looks);
+        pi.set_sequence("completed");
+        pi.wait_sequence();
+
         pi.send(json!({ "id": "new", "type": "new_session" }));
         pi.wait("new session", |v| v["id"] == "new" && v["success"] == true);
+        std::thread::sleep(several_looks);
+        pi.set_sequence("failed");
+        pi.wait_sequence();
+        let statuses: Vec<_> = pi.sequences.iter().map(|run| &run["status"]).collect();
+        assert_eq!(statuses, ["running", "completed", "failed"]);
+        assert_eq!(pi.sequences[0]["steps"][0]["path"], "specs/01-a.md");
         pi.open("overlay", 6);
         pi.wait_text("width=80 keys=");
 

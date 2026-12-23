@@ -207,6 +207,7 @@ export function PiPaneView({
           <PiConversationView
             conversation={conversation}
             onOpenInTerminal={onOpenInTerminal}
+            onSend={onSend}
           >
             <SessionState
               conversation={conversation}

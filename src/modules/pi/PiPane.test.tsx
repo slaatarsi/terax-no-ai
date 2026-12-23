@@ -6,6 +6,7 @@ import {
   type PiToolRun,
 } from "./lib/conversation";
 import type { PiScreen } from "./lib/extensionScreens";
+import { parseSequence } from "./lib/sequence";
 import { PiPane, PiPaneView } from "./PiPane";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: vi.fn() }));
@@ -356,4 +357,52 @@ it("shows a command with its output, and a button unless it was interactive", ()
     expect(html).not.toContain("Done");
     expect(html).not.toContain("Open in terminal");
   }
+});
+
+it("shows a sequence run as a card with a jump to its prompts", () => {
+  const sequence = (status: string, steps: string[]) => {
+    const run = parseSequence([
+      JSON.stringify({
+        id: "r1",
+        kind: "specs",
+        template: "implement",
+        status,
+        steps: steps.map((step, i) => ({
+          id: `0${i + 1}`,
+          status: step,
+          attempts: 1,
+        })),
+      }),
+    ]);
+    if (!run) throw new Error("malformed run");
+    return render({
+      status: "idle",
+      items: [
+        { kind: "sequence", id: 1, run },
+        {
+          kind: "user",
+          id: 2,
+          text: "Spec two",
+          step: { run: "r1", id: "02", attempt: 1 },
+        },
+      ],
+    });
+  };
+  const running = sequence("running", ["completed", "running"]);
+  expect(running).toContain("Sequence /implement</p>");
+  expect(running).toContain("Running 2 of 2</p>");
+  const bar = running.indexOf('title="Show sequence"');
+  expect(bar).toBeGreaterThan(running.indexOf('data-block="2"'));
+  expect(bar).toBeLessThan(running.indexOf("<textarea"));
+  expect(render(talk)).not.toContain('title="Show sequence"');
+  expect(running).toContain("animate-spin");
+  expect(running).not.toContain(">Failed<");
+  expect(running).not.toContain("Show output");
+
+  const failed = sequence("failed", ["completed", "failed"]);
+  expect(failed).toContain("1 of 2 done, 1 failed</p>");
+  expect(failed).not.toContain("animate-spin");
+  expect(failed).toContain(">Failed<");
+  expect(failed.match(/Show output/g)).toHaveLength(1);
+  expect(failed).toContain('data-block="2"');
 });

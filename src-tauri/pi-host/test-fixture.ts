@@ -1,7 +1,29 @@
 // Loaded only by the ignored Rust test that runs the real Pi.
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
+const runtime = ((globalThis as any)[Symbol.for("pi-sequence.runtime")] ??= {
+  running: false,
+  control: { pauseRequested: false, stopRequested: false },
+});
+
 export default function (pi: ExtensionAPI) {
+  pi.registerCommand("fake-sequence", {
+    description: "Set the status of a sequence run with one spec",
+    handler: async (status) => {
+      runtime.running = status === "running";
+      runtime.state = {
+        id: "run",
+        template: "implement",
+        status,
+        createdAt: "2026-01-01T00:00:00.000Z",
+        // Changes with every save, which alone is no reason for a report.
+        updatedAt: runtime.running ? new Date().toISOString() : "2026-01-02",
+        config: { stopOnFailure: true },
+        tasks: [{ id: "01-a", rel: "specs/01-a.md", status, attempts: 1 }],
+      };
+    },
+  });
+
   pi.registerCommand("screen", {
     description: "Open a test screen: inline, overlay or error",
     handler: async (kind, ctx) => {

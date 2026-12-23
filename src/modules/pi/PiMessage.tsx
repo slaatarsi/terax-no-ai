@@ -9,6 +9,7 @@ import { blockSegments, type PiSegment } from "./lib/activity";
 import type { PiCommandItem, PiNoticeItem } from "./lib/conversation";
 import { type PiPromptBlock, samePromptBlock } from "./lib/view";
 import { PiActivity } from "./PiActivity";
+import { PiSequenceCard } from "./PiSequenceCard";
 
 /** One centred column of about 85 characters that grows with the font size. */
 export const CONVERSATION_COLUMN =
@@ -56,16 +57,24 @@ function noticeText(item: PiNoticeItem): string {
     : "Conversation compacted";
 }
 
-function Notice({ item }: { item: PiNoticeItem }) {
+function StatusLine({
+  text,
+  active,
+  failed,
+}: {
+  text: string;
+  active: boolean;
+  failed: boolean;
+}) {
   return (
     <p
       className={cn(
         "flex items-center gap-2 text-xs [overflow-wrap:anywhere]",
-        item.status === "failed" ? "text-destructive" : "text-muted-foreground",
+        failed ? "text-destructive" : "text-muted-foreground",
       )}
     >
-      {item.status === "active" && <Spinner className="size-3 shrink-0" />}
-      {noticeText(item)}
+      {active && <Spinner className="size-3 shrink-0" />}
+      {text}
     </p>
   );
 }
@@ -139,15 +148,22 @@ function Segment({
           {segment.text}
         </p>
       );
-    case "item":
-      return segment.item.kind === "command" ? (
-        <CommandOutput
-          item={segment.item}
-          onOpenInTerminal={onOpenInTerminal}
+    case "item": {
+      const { item } = segment;
+      if (item.kind === "command") {
+        return (
+          <CommandOutput item={item} onOpenInTerminal={onOpenInTerminal} />
+        );
+      }
+      if (item.kind === "sequence") return <PiSequenceCard run={item.run} />;
+      return (
+        <StatusLine
+          text={noticeText(item)}
+          active={item.status === "active"}
+          failed={item.status === "failed"}
         />
-      ) : (
-        <Notice item={segment.item} />
       );
+    }
   }
 }
 
@@ -162,6 +178,7 @@ export const PromptBlock = memo(
   function PromptBlock({ block, live, onOpenInTerminal }: PromptBlockProps) {
     return (
       <article
+        data-block={block.id}
         className={cn(
           CONVERSATION_COLUMN,
           "flex flex-col gap-3 border-b border-border/60 px-4 py-5 select-text last:border-b-0",

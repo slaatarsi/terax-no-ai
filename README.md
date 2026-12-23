@@ -31,6 +31,8 @@ Built with Tauri 2, Rust, `portable-pty`, libghostty-vt WASM, React 19, and Type
 
 A Pi tab is an optional graphical view of the Pi you installed. Terax runs it as a separate process with `pi --mode rpc` and shows its messages, tool calls, and questions. Models, keys, and settings stay in Pi. Open a tab from the Pi menu, which also has terminal versions of its entries, or from the command palette, or choose **Resume session...** to continue an earlier session of the current folder. In the prompt box, type `/` for commands, prompts, and skills, or `@` for files and folders. Of Pi's built-in commands, only `/model`, `/new`, `/compact`, and `/name` work in a Pi tab. The header shows the tab's folder and git branch; its worktree menu opens another worktree of the repository in a new Pi tab. Between your prompt and the answer, one line sums up Pi's tool calls and thinking, with links to the files it changed; click it for the details, or turn on **Settings > General > Show all work** to keep them open.
 
+If Pi has the Pi Sequence extension, a run of `/sequence` appears as a card with each spec's state, time, and failure. While a run is unfinished, a bar above the prompt box shows its progress, with buttons to pause, stop, retry, skip, or resume.
+
 Custom screens from Pi extensions open in a popup over the conversation. For this, Terax loads a small helper extension into the Pi of the tab; your Pi settings are not changed. The text a command reports appears in the conversation. If a command needs a real terminal, choose **Open in terminal** below it: Terax starts Pi with the same profile in a new terminal tab, without a saved session, and types the command for you to send.
 
 Limits:
