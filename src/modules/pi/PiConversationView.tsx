@@ -210,7 +210,11 @@ export function PiConversationView({
   };
 
   return (
-    <PiSequenceControls run={status === "exited" ? null : run} onSend={onSend}>
+    <PiSequenceControls
+      run={status === "exited" ? null : run}
+      exited={status === "exited"}
+      onSend={onSend}
+    >
       <div className="relative min-h-0 flex-1">
         <section
           ref={scrollerRef}

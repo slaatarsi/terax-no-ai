@@ -45,6 +45,9 @@ const TICK_MS = 15_000;
 export const FOCUS =
   "rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 
+export const CARD =
+  "flex min-w-0 flex-col gap-2 rounded-md border border-border/60 px-3 py-2.5 text-xs";
+
 const STATES: Record<
   PiSequenceStepState,
   { word: string; bar: string; color: string; icon: typeof Tick02Icon | null }
@@ -105,11 +108,7 @@ export function PiSequenceCard({ run }: { run: PiSequenceRun }) {
       state === "failed" && error && `${id}: ${reason}`.startsWith(error),
   );
   return (
-    <section
-      aria-label="Sequence"
-      data-sequence
-      className="flex min-w-0 flex-col gap-2 rounded-md border border-border/60 px-3 py-2.5 text-xs"
-    >
+    <section aria-label="Sequence" data-sequence className={CARD}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5 text-muted-foreground">
         <p className="mr-auto min-w-0 font-medium text-foreground [overflow-wrap:anywhere]">
           Sequence /{run.template}
@@ -159,7 +158,7 @@ export function PiSequenceCard({ run }: { run: PiSequenceRun }) {
   );
 }
 
-function Chevron({ open }: { open: boolean }) {
+export function Chevron({ open }: { open: boolean }) {
   return (
     <HugeiconsIcon
       icon={ArrowRight01Icon}
@@ -341,19 +340,25 @@ function PullRequest({ url }: { url: string }) {
   return <Link onClick={() => openExternalUrl(url)}>Pull request</Link>;
 }
 
-function Link({
+export function Link({
   onClick,
+  title,
+  className,
   children,
 }: {
   onClick: () => void;
+  title?: string;
+  className?: string;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
+      title={title}
       className={cn(
         FOCUS,
         "shrink-0 text-muted-foreground underline underline-offset-2 hover:text-foreground",
+        className,
       )}
       onClick={onClick}
     >
