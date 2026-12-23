@@ -88,10 +88,15 @@ const SHARED_EXTENSIONS: readonly Extension[] = Object.freeze([
       color: "var(--muted-foreground)",
       opacity: "0.5",
     },
+    // The selection is drawn behind the lines. The opaque color of a theme
+    // would hide it on the active line, hence `!important`.
+    ".cm-activeLine, .cm-activeLineGutter": {
+      backgroundColor:
+        "color-mix(in srgb, var(--foreground) 6%, transparent) !important",
+    },
     ".cm-activeLine": {
       borderTopRightRadius: "5px",
       borderBottomRightRadius: "5px",
-      backgroundColor: "color-mix(in srgb, var(--foreground) 4%, transparent)",
     },
     ".cm-lineNumbers .cm-activeLineGutter": {
       borderTopLeftRadius: "5px",
