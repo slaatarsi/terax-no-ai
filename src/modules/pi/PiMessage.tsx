@@ -132,15 +132,21 @@ function Notice({ item }: { item: PiNoticeItem }) {
   );
 }
 
+// A spine whose tip points at the middle of the first line (1.43 is the line
+// height of `text-sm`), however long the prompt is.
+const SPINE_TIP = "calc(0.5rem + 1.43em / 2)";
+const SPINE = `polygon(0 0, 6px 0, 6px calc(${SPINE_TIP} - 7px), 13px ${SPINE_TIP}, 6px calc(${SPINE_TIP} + 7px), 6px 100%, 0 100%)`;
+
+/** The user's own words: the only filled band in a conversation. */
 function PromptText({ text }: { text: string }) {
   return (
-    <div className="flex items-start gap-2 text-sm font-semibold">
-      <span aria-hidden className="text-primary/80 select-none">
-        ❯
-      </span>
-      <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {text}
-      </p>
+    <div className="relative w-full overflow-hidden rounded-md bg-primary/15 py-2 pr-3 pl-6 text-sm font-semibold text-foreground">
+      <span
+        aria-hidden
+        className="absolute inset-y-0 left-0 w-[13px] bg-primary"
+        style={{ clipPath: SPINE }}
+      />
+      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
     </div>
   );
 }
