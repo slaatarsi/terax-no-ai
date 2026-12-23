@@ -23,6 +23,7 @@ import { PiDialog } from "./PiDialog";
 import { PiExtensionScreen } from "./PiExtensionScreen";
 import { PiGitContext } from "./PiGitContext";
 import { PiPromptBox } from "./PiPromptBox";
+import { PiStartupRecap } from "./PiStartupRecap";
 
 const USAGE_COLORS: Record<PiUsageLevel, string> = {
   ok: "text-emerald-600 dark:text-emerald-400",
@@ -288,10 +289,11 @@ function Widgets({
 }
 
 function SessionState({
-  conversation: { status, exit, items },
+  conversation,
   startError,
   onRestart,
 }: PiSessionView & { onRestart: () => void }) {
+  const { status, exit, items, startup } = conversation;
   if (exit || startError !== null) {
     const heading = exit
       ? `Pi exited${exit.code === null ? "" : ` (code ${exit.code})`}`
@@ -321,9 +323,18 @@ function SessionState({
   }
   if (status === "idle" && items.length === 0) {
     return (
-      <p className="px-4 py-3 text-sm text-muted-foreground">
-        Ask Pi something about this project.
-      </p>
+      <>
+        {startup && (
+          <PiStartupRecap
+            startup={startup}
+            commands={conversation.commands}
+            notices={conversation.startupNotices}
+          />
+        )}
+        <p className="px-4 py-3 text-sm text-muted-foreground">
+          Ask Pi something about this project.
+        </p>
+      </>
     );
   }
   return null;

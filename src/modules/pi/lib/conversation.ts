@@ -2,6 +2,7 @@ import type {
   PiAssistantContent,
   PiAssistantDelta,
   PiAssistantMessage,
+  PiCommandInfo,
   PiDialogRequest,
   PiExitInfo,
   PiImageContent,
@@ -17,6 +18,7 @@ import type {
   PiUiRequest,
   PiWidgetPlacement,
 } from "./protocol";
+import { parseStartup, type PiStartup, STARTUP_KEY } from "./startup";
 
 export type PiBlock =
   | { type: "text"; text: string }
@@ -95,6 +97,11 @@ export type PiConversation = {
   model: string | null;
   thinkingLevel: string | null;
   stats: PiSessionStats | null;
+  /** Null when Pi's settings hide it, or the helper extension is missing. */
+  startup: PiStartup | null;
+  /** The latest `info` notifications of this session outside a command. */
+  startupNotices: string[];
+  commands: PiCommandInfo[];
   dialogs: PiDialogRequest[];
   statusTexts: Record<string, string>;
   widgets: Record<string, PiWidget>;
@@ -127,6 +134,9 @@ export const initialConversation: PiConversation = {
   model: null,
   thinkingLevel: null,
   stats: null,
+  startup: null,
+  startupNotices: [],
+  commands: [],
   dialogs: [],
   statusTexts: {},
   widgets: {},
@@ -135,6 +145,7 @@ export const initialConversation: PiConversation = {
 };
 
 const MAX_NOTIFICATIONS = 50;
+const MAX_STARTUP_NOTICES = 5;
 const MAX_COMMAND_LINES = 400;
 
 const ESC = String.fromCharCode(27);
@@ -495,6 +506,10 @@ function applyResponse(
   if (response.command === "get_session_stats") {
     return { ...state, stats: response.data as PiSessionStats };
   }
+  if (response.command === "get_commands") {
+    const { commands } = response.data as { commands: PiCommandInfo[] };
+    return { ...state, commands };
+  }
   if (response.command === "new_session") {
     if ((response.data as { cancelled: boolean }).cancelled) return state;
     return {
@@ -514,6 +529,15 @@ function applyResponse(
 function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const { [key]: _removed, ...rest } = record;
   return rest;
+}
+
+function addStartupNotice(state: PiConversation, text: string): PiConversation {
+  if (state.pendingCommands.length > 0) return state;
+  const others = state.startupNotices.filter((notice) => notice !== text);
+  return {
+    ...state,
+    startupNotices: [...others, text].slice(-MAX_STARTUP_NOTICES),
+  };
 }
 
 function applyUiRequest(
@@ -543,7 +567,9 @@ function applyUiRequest(
       };
       // Warnings and errors are shown as toasts.
       return notification.level === "info"
-        ? updateCommand(next, (item) => addOutput(item, notification.text))
+        ? updateCommand(addStartupNotice(next, notification.text), (item) =>
+            addOutput(item, notification.text),
+          )
         : next;
     }
     case "setStatus": {
@@ -560,6 +586,14 @@ function applyUiRequest(
     }
     case "setWidget": {
       const { widgetKey: key, widgetLines, widgetPlacement } = request;
+      if (key === STARTUP_KEY) {
+        const startup = parseStartup(widgetLines);
+        // Without lines a session starts. A new one does so before Pi answers
+        // `new_session`, so its notices cannot wait for that answer.
+        return widgetLines
+          ? { ...state, startup }
+          : { ...state, startup, startupNotices: [] };
+      }
       if (!widgetLines) {
         return { ...state, widgets: without(state.widgets, key) };
       }
