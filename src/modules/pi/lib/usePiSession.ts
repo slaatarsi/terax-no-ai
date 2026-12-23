@@ -77,6 +77,14 @@ function changesStats(event: PiRecord): boolean {
   );
 }
 
+function startsNewSession(event: PiRecord): boolean {
+  return (
+    event.type === "response" &&
+    event.success &&
+    event.command === "new_session"
+  );
+}
+
 /** Starts Pi with the first `config` it gets; later values are ignored. */
 export function usePiSession(config: PiSpawnConfig) {
   const [spawn, setSpawn] = useState(config);
@@ -101,6 +109,7 @@ export function usePiSession(config: PiSpawnConfig) {
         dialogs.onEvent(event);
         batcher.push(event);
         if (changesStats(event)) readStats();
+        if (startsNewSession(event)) readCommands();
       },
       onExit: (info) => {
         dialogs.dispose();
@@ -128,6 +137,10 @@ export function usePiSession(config: PiSpawnConfig) {
       // Only informative, and a closed session rejects it.
       client.request({ type: "get_session_stats" }).catch(() => undefined);
     };
+    const readCommands = () => {
+      // Only for the startup recap.
+      client.request({ type: "get_commands" }).catch(() => undefined);
+    };
     clientRef.current = client;
     batcherRef.current = batcher;
     dialogsRef.current = dialogs;
@@ -139,6 +152,7 @@ export function usePiSession(config: PiSpawnConfig) {
       if (spawn.sessionId) await client.request({ type: "get_messages" });
       await client.request({ type: "get_state" });
       readStats();
+      readCommands();
     };
     start().catch((e) => {
       if (live) dispatch({ type: "start_failed", error: errorText(e) });

@@ -467,6 +467,51 @@ describe("extension UI", () => {
   });
 });
 
+describe("startup recap", () => {
+  const widget = (line: string) =>
+    ui({
+      method: "setWidget",
+      widgetKey: "terax:startup",
+      widgetLines: [line],
+    });
+
+  it("reads what the helper reports, without showing a widget", () => {
+    const state = run([
+      widget('{"version":"1.0.0","models":["m"],"context":[1,"A.md"]}'),
+    ]);
+    expect(state.widgets).toEqual({});
+    expect(state.startup).toEqual({
+      version: "1.0.0",
+      models: ["m"],
+      context: ["A.md"],
+      extensions: [],
+    });
+    for (const line of ["", "null", "{}"]) {
+      expect(run([widget(line)]).startup).toBeNull();
+    }
+  });
+
+  it("keeps the notices of a new session, which come before the answer", () => {
+    const notify = (message: string) => ui({ method: "notify", message });
+    const state = run([notify("a"), notify("b"), notify("a")]);
+    expect(state.startupNotices).toEqual(["b", "a"]);
+    const fresh = run(
+      [
+        ui({ method: "setWidget", widgetKey: "terax:startup" }),
+        notify("c"),
+        {
+          type: "response",
+          command: "new_session",
+          success: true,
+          data: { cancelled: false },
+        },
+      ],
+      state,
+    );
+    expect(fresh.startupNotices).toEqual(["c"]);
+  });
+});
+
 it("empties the conversation for a new session unless it was cancelled", () => {
   const before: PiConversation = {
     ...initialConversation,

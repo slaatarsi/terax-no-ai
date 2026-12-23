@@ -1,9 +1,15 @@
 // Pi extension that Terax loads into `pi --mode rpc`, where `ctx.ui.custom()`
 // does nothing. It draws those screens as terminal output for a Terax popup.
+// It also reports what Pi loaded, which RPC mode does not.
+import { homedir } from "node:os";
+import { basename, dirname, isAbsolute, relative, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import * as piAgent from "@earendil-works/pi-coding-agent";
 import * as piTui from "@earendil-works/pi-tui";
 
 const KEY = "terax:screen";
+const STARTUP_KEY = "terax:startup";
+const HELPER_FILE = "terax-host.ts";
 
 // Pi loads extensions again for each new session, but ids must stay unique.
 const counter = globalThis as { __teraxScreenId?: number };
@@ -18,6 +24,85 @@ function parseAnswer(value: string): any[] {
 }
 
 const isSize = (n: unknown) => Number.isInteger(n) && (n as number) > 0;
+
+const hasFlag = (...names: string[]) =>
+  process.argv.some((arg) => names.includes(arg));
+
+function isInside(path: string): boolean {
+  return path !== "" && !path.startsWith("..") && !isAbsolute(path);
+}
+
+function displayPath(path: string, cwd: string): string {
+  const inProject = relative(cwd, path);
+  if (isInside(inProject)) return inProject;
+  const inHome = relative(homedir(), path);
+  return isInside(inHome) ? `~${sep}${inHome}` : path;
+}
+
+/** The short names Pi's own startup screen uses. */
+function extensionLabel(path: string, metadata?: any): string {
+  const isIndex = /^index\.[cm]?[jt]s$/.test(basename(path));
+  const source = String(metadata?.source ?? "");
+  if (!metadata?.baseDir || !/^(npm|git):/.test(source)) {
+    return basename(isIndex ? dirname(path) : path);
+  }
+  const name = source.replace(/^(npm|git):/, "");
+  const inPackage = relative(metadata.baseDir, isIndex ? dirname(path) : path)
+    .replace(/\\/g, "/")
+    .replace(/^extensions(\/|$)/, "");
+  return inPackage ? `${name}:${inPackage}` : name;
+}
+
+async function extensionLabels(cwd: string, settingsManager: any) {
+  const labels = process.argv.flatMap((arg, index, args) =>
+    ["-e", "--extension"].includes(args[index - 1]) &&
+    basename(arg) !== HELPER_FILE
+      ? [extensionLabel(arg)]
+      : [],
+  );
+  if (!hasFlag("-ne", "--no-extensions")) {
+    const manager = new piAgent.DefaultPackageManager({
+      cwd,
+      agentDir: piAgent.getAgentDir(),
+      settingsManager,
+    });
+    // Pi has installed what it could; reading the list must not install more.
+    const { extensions } = await manager.resolve(async () => "skip");
+    for (const { path, enabled, metadata } of extensions) {
+      if (enabled && !path.startsWith("builtin:")) {
+        labels.push(extensionLabel(path, metadata));
+      }
+    }
+  }
+  return [...new Set(labels)];
+}
+
+async function reportStartup(ctx: any) {
+  // Read first: `ctx` throws once another session has replaced this one.
+  const { cwd, ui } = ctx;
+  // Marks the start of the session, before other extensions notify.
+  ui.setWidget(STARTUP_KEY, undefined);
+  const models = (ctx.scopedModels ?? []).map(
+    ({ model, thinkingLevel }: any) =>
+      thinkingLevel ? `${model.id}:${thinkingLevel}` : model.id,
+  );
+  const agentDir = piAgent.getAgentDir();
+  const settingsManager = piAgent.SettingsManager.create(cwd, agentDir, {
+    projectTrusted: ctx.isProjectTrusted(),
+  });
+  // The setting that hides these details in the terminal.
+  if (settingsManager.getQuietStartup() !== false) return;
+  const context = hasFlag("-nc", "--no-context-files")
+    ? []
+    : piAgent
+        .loadProjectContextFiles({ cwd, agentDir })
+        .map(({ path }) => displayPath(path, cwd));
+  const extensions = await extensionLabels(cwd, settingsManager).catch(
+    () => [],
+  );
+  const startup = { version: piAgent.VERSION, models, context, extensions };
+  ui.setWidget(STARTUP_KEY, [JSON.stringify(startup)]);
+}
 
 export default function (pi: ExtensionAPI) {
   const openScreens = new Set<() => void>();
@@ -166,8 +251,10 @@ export default function (pi: ExtensionAPI) {
   }
 
   pi.on("session_start", (_event, ctx) => {
+    if (ctx.mode !== "rpc") return;
+    // Only informative: a Pi without these functions works as before.
+    reportStartup(ctx).catch(() => undefined);
     if (
-      ctx.mode !== "rpc" ||
       typeof piTui.TuiAltScreen !== "function" ||
       typeof piTui.getKeybindings !== "function"
     ) {

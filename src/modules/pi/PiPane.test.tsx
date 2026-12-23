@@ -104,6 +104,39 @@ it("shows an empty conversation", () => {
   expect(html).not.toContain('aria-label="Stop Pi"');
 });
 
+it("shows what Pi loaded until the conversation starts", () => {
+  const recap: Partial<PiConversation> = {
+    status: "idle",
+    startup: {
+      version: "1.2.3",
+      models: [],
+      context: ["AGENTS.md"],
+      extensions: ["sequence", "beep.ts"],
+    },
+    startupNotices: ["MCP: ready"],
+    commands: [
+      { name: "skill:shadcn", source: "skill" },
+      { name: "skill:animate", source: "skill" },
+      { name: "ship", source: "prompt" },
+      { name: "mcp", source: "extension" },
+    ],
+  };
+  const html = render(recap);
+  for (const text of [
+    "Pi v1.2.3",
+    ">AGENTS.md<",
+    ">animate, shadcn<",
+    ">/ship<",
+    ">beep.ts, sequence<",
+    "MCP: ready",
+    "Ask Pi something",
+  ]) {
+    expect(html).toContain(text);
+  }
+  expect(html).not.toContain("Model scope");
+  expect(render({ ...recap, items: talk.items })).not.toContain("Pi v1.2.3");
+});
+
 it("shows text as Markdown, thinking collapsed and tools as a row", () => {
   const html = render(talk);
   for (const text of [
