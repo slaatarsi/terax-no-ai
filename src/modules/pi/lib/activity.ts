@@ -1,5 +1,10 @@
 import { createContext } from "react";
-import type { PiCommandItem, PiNoticeItem, PiToolRun } from "./conversation";
+import type {
+  PiCommandItem,
+  PiNoticeItem,
+  PiSequenceItem,
+  PiToolRun,
+} from "./conversation";
 import { toolPath } from "./toolDetails";
 import { type PiPromptBlock, summarizeToolArgs, toolState } from "./view";
 
@@ -32,7 +37,11 @@ export type PiSegment =
   | { type: "text"; id: string; text: string; streaming: boolean }
   | { type: "stopped"; id: string }
   | { type: "error"; id: string; text: string }
-  | { type: "item"; id: string; item: PiNoticeItem | PiCommandItem };
+  | {
+      type: "item";
+      id: string;
+      item: PiNoticeItem | PiCommandItem | PiSequenceItem;
+    };
 
 /** The block in reading order, with Pi's work between two texts as one segment. */
 export function blockSegments(

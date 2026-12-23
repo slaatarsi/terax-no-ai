@@ -1,6 +1,6 @@
 // Pi extension that Terax loads into `pi --mode rpc`, where `ctx.ui.custom()`
 // does nothing. It draws those screens as terminal output for a Terax popup.
-// It also reports what Pi loaded and handles the default model and effort,
+// It also reports what Pi loaded and how Pi Sequence runs go, and handles the default model and effort,
 // which RPC mode does not.
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, relative, sep } from "node:path";
@@ -11,10 +11,20 @@ import * as piTui from "@earendil-works/pi-tui";
 const KEY = "terax:screen";
 const STARTUP_KEY = "terax:startup";
 const MODELS_KEY = "terax:models";
+const SEQUENCE_KEY = "terax:sequence";
 const HELPER_FILE = "terax-host.ts";
 
-// Pi loads extensions again for each new session, but ids must stay unique.
-const counter = globalThis as { __teraxScreenId?: number };
+// Private state of the Pi Sequence extension: may be missing or look different.
+const SEQUENCE_RUNTIME = Symbol.for("pi-sequence.runtime");
+const SEQUENCE_INTERVAL_MS = 1000;
+const MAX_SEQUENCE_TEXT = 2000;
+
+// Pi loads extensions again for each new session, but ids must stay unique and
+// a finished sequence run must not be reported again.
+const shared = globalThis as {
+  __teraxScreenId?: number;
+  __teraxSequences?: Record<string, string>;
+};
 
 function parseAnswer(value: string): any[] {
   try {
@@ -228,12 +238,95 @@ async function reportStartup(ctx: any) {
   ui.setWidget(STARTUP_KEY, [JSON.stringify(startup)]);
 }
 
+const textStart = (text?: string) => text?.slice(0, MAX_SEQUENCE_TEXT);
+
+function specsRun({ running, state, control }: any) {
+  // Running, but not here: a snapshot of a run in another Pi process.
+  if (!state || (state.status === "running" && !running)) return null;
+  return {
+    id: state.id,
+    kind: "specs",
+    template: state.template,
+    status: state.status,
+    pausing: control.pauseRequested,
+    stopOnFailure: state.config.stopOnFailure,
+    startedAt: state.runStartedAt ?? state.createdAt,
+    endedAt: state.status === "running" ? undefined : state.updatedAt,
+    error: textStart(state.lastError),
+    steps: state.tasks.map((task: any) => {
+      const check = task.validation?.find(({ ok }: any) => !ok);
+      return {
+        id: task.id,
+        path: task.rel,
+        status: task.status,
+        attempts: task.attempts,
+        startedAt: task.startedAt,
+        endedAt: task.finishedAt,
+        reason: textStart(task.reason),
+        summary: textStart(task.summary),
+        check: check && {
+          command: check.command,
+          output: check.outputTail?.slice(-MAX_SEQUENCE_TEXT),
+        },
+      };
+    }),
+  };
+}
+
+function lanesRun({ lanes }: any) {
+  const state = lanes?.state;
+  if (!state || (state.status === "running" && !lanes.running)) return null;
+  return {
+    id: state.id,
+    kind: "lanes",
+    template: state.template,
+    status: state.status,
+    pausing: lanes.stopRequested,
+    startedAt: state.createdAt,
+    endedAt: state.status === "running" ? undefined : state.updatedAt,
+    steps: state.lanes.map((lane: any) => ({
+      id: lane.branch,
+      status: lane.status,
+      startedAt: lane.startedAt,
+      endedAt: lane.finishedAt,
+      reason: textStart(lane.error),
+      progress:
+        lane.total === undefined
+          ? undefined
+          : { done: lane.done, total: lane.total, current: lane.current },
+      prUrl: lane.prUrl,
+      log: lane.log,
+    })),
+  };
+}
+
+/** Sends the runs that changed. False if there is no Pi Sequence. */
+function reportSequence(ctx: any): boolean {
+  const runtime = (globalThis as any)[SEQUENCE_RUNTIME];
+  if (!runtime) return false;
+  shared.__teraxSequences ??= {};
+  const sent = shared.__teraxSequences;
+  for (const read of [specsRun, lanesRun]) {
+    try {
+      const run = read(runtime);
+      const json = JSON.stringify(run);
+      if (!run || sent[run.kind] === json) continue;
+      ctx.ui.setWidget(SEQUENCE_KEY, [json]);
+      sent[run.kind] = json;
+    } catch {
+      // Only informative: Pi must work the same without this report.
+    }
+  }
+  return true;
+}
+
 export default function (pi: ExtensionAPI) {
   const openScreens = new Set<() => void>();
+  let sequenceTimer: NodeJS.Timeout | undefined;
 
   function showScreen(ui: any, factory: any, options: any): Promise<unknown> {
-    const id = (counter.__teraxScreenId ?? 0) + 1;
-    counter.__teraxScreenId = id;
+    const id = (shared.__teraxScreenId ?? 0) + 1;
+    shared.__teraxScreenId = id;
     const overlay = options?.overlay ?? false;
     const send = (message: object) =>
       ui.setWidget(KEY, [JSON.stringify({ id, ...message })]);
@@ -385,6 +478,10 @@ export default function (pi: ExtensionAPI) {
     reportStartup(ctx).catch(() => undefined);
     // On failure Terax shows the model and effort without menus.
     handleModels("", ctx).catch(() => undefined);
+    sequenceTimer = setInterval(() => {
+      if (!reportSequence(ctx)) clearInterval(sequenceTimer);
+    }, SEQUENCE_INTERVAL_MS);
+    sequenceTimer.unref();
     if (
       typeof piTui.TuiAltScreen !== "function" ||
       typeof piTui.getKeybindings !== "function"
@@ -396,7 +493,13 @@ export default function (pi: ExtensionAPI) {
       showScreen(ui, factory, options);
   });
 
+  pi.on("before_agent_start", (_event, ctx) => {
+    // Now, so that a spec is reported as running before its prompt arrives.
+    if (ctx.mode === "rpc") reportSequence(ctx);
+  });
+
   pi.on("session_shutdown", (_event, ctx) => {
+    clearInterval(sequenceTimer);
     // Before the extensions of a next session can notify.
     if (ctx.mode === "rpc") ctx.ui.setWidget(STARTUP_KEY, undefined);
     for (const cancel of [...openScreens]) cancel();

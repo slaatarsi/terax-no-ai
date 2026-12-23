@@ -24,6 +24,7 @@ import type {
   PiUiRequest,
   PiWidgetPlacement,
 } from "./protocol";
+import { type PiSequenceRun, parseSequence, SEQUENCE_KEY } from "./sequence";
 import { parseStartup, type PiStartup, STARTUP_KEY } from "./startup";
 
 export type PiBlock =
@@ -32,7 +33,13 @@ export type PiBlock =
   /** `args` is null until the call has been streamed completely. */
   | { type: "toolCall"; id: string; name: string; args: unknown };
 
-export type PiUserItem = { kind: "user"; id: number; text: string };
+export type PiUserItem = {
+  kind: "user";
+  id: number;
+  text: string;
+  /** Set if this is the prompt of a spec in a sequence run. */
+  step?: { run: string; id: string; attempt: number };
+};
 
 export type PiAssistantItem = {
   kind: "assistant";
@@ -58,15 +65,23 @@ export type PiCommandItem = {
   /** As typed. */
   text: string;
   output: string;
-  /** It opened a screen or a dialog. */
+  /** It opened a screen or a dialog, or started a sequence. */
   interactive: boolean;
+};
+
+/** A run of the Pi Sequence extension. Each run has one item at most. */
+export type PiSequenceItem = {
+  kind: "sequence";
+  id: number;
+  run: PiSequenceRun;
 };
 
 export type PiItem =
   | PiUserItem
   | PiAssistantItem
   | PiNoticeItem
-  | PiCommandItem;
+  | PiCommandItem
+  | PiSequenceItem;
 
 export type PiToolRun = {
   id: string;
@@ -339,6 +354,62 @@ function answerCommand(
   };
 }
 
+const SEQUENCE_COMMAND = /^\/sequence(?=[\s-]|$)/;
+
+/** Leaves only the prompt line of the command that started a sequence. */
+function settleSequenceCommand(state: PiConversation): PiConversation {
+  const settle = (item: PiCommandItem) =>
+    SEQUENCE_COMMAND.test(item.text)
+      ? { ...item, output: "", interactive: true }
+      : item;
+  const next = updateCommand(state, settle);
+  const pending = next.pendingCommands[next.pendingCommands.length - 1];
+  // Pi answers it only when the whole run is over.
+  return pending && SEQUENCE_COMMAND.test(pending.item.text)
+    ? answerCommand(next, pending.key, true)
+    : next;
+}
+
+function putSequence(state: PiConversation, run: PiSequenceRun) {
+  const index = state.items.findIndex(
+    (item) => item.kind === "sequence" && item.run.id === run.id,
+  );
+  const old = state.items[index];
+  if (
+    old?.kind === "sequence" &&
+    (run.status !== "running" || old.run.status === "running")
+  ) {
+    return { ...state, items: replaceAt(state.items, index, { ...old, run }) };
+  }
+  const items = state.items.filter((item) => item !== old);
+  return appendItem(settleSequenceCommand({ ...state, items }), (id) => ({
+    kind: "sequence",
+    id,
+    run,
+  }));
+}
+
+/** The spec whose prompt arrives now, unless that prompt is already here. */
+function promptedStep(items: PiItem[]): PiUserItem["step"] {
+  for (const item of items) {
+    if (item.kind !== "sequence") continue;
+    const { run } = item;
+    if (run.kind !== "specs" || run.status !== "running") continue;
+    const running = run.steps.find(({ state }) => state === "running");
+    if (!running) continue;
+    const { id, attempts: attempt } = running;
+    const known = items.some(
+      (other) =>
+        other.kind === "user" &&
+        other.step?.run === run.id &&
+        other.step.id === id &&
+        other.step.attempt === attempt,
+    );
+    return known ? undefined : { run: run.id, id, attempt };
+  }
+  return undefined;
+}
+
 function setTool(state: PiConversation, run: PiToolRun): PiConversation {
   return { ...state, tools: { ...state.tools, [run.id]: run } };
 }
@@ -457,7 +528,11 @@ function endMessage(state: PiConversation, message: PiMessage): PiConversation {
       return { ...state, items: replaceAt(state.items, index, item) };
     }
   }
-  return appendItem(state, (id) => toItem(id, message));
+  return appendItem(state, (id) => {
+    const item = toItem(id, message);
+    const step = item?.kind === "user" && promptedStep(state.items);
+    return step ? { ...item, step } : item;
+  });
 }
 
 function loadMessages(
@@ -607,6 +682,10 @@ function applyUiRequest(
         const modelOptions = parseModelOptions(widgetLines);
         return modelOptions ? { ...state, modelOptions } : state;
       }
+      if (key === SEQUENCE_KEY) {
+        const run = parseSequence(widgetLines);
+        return run ? putSequence(state, run) : state;
+      }
       if (!widgetLines) {
         return { ...state, widgets: without(state.widgets, key) };
       }
@@ -624,6 +703,16 @@ function applyUiRequest(
   }
 }
 
+function interruptedRun(run: PiSequenceRun): PiSequenceRun {
+  return {
+    ...run,
+    status: "interrupted",
+    steps: run.steps.map((step) =>
+      step.state === "running" ? { ...step, state: "stopped" } : step,
+    ),
+  };
+}
+
 /** Nothing can finish after an exit, so nothing may stay in progress. */
 function applyExit(state: PiConversation, exit: PiExitInfo): PiConversation {
   return {
@@ -637,6 +726,9 @@ function applyExit(state: PiConversation, exit: PiExitInfo): PiConversation {
       }
       if (item.kind === "notice" && item.status === "active") {
         return { ...item, status: "failed" };
+      }
+      if (item.kind === "sequence" && item.run.status === "running") {
+        return { ...item, run: interruptedRun(item.run) };
       }
       return item;
     }),

@@ -662,3 +662,171 @@ describe("extension commands", () => {
     expect(state.items).toEqual([]);
   });
 });
+
+describe("sequence runs", () => {
+  const send = (value: string, key = 1): PiConversationEvent => ({
+    type: "client_command_sent",
+    key,
+    text: value,
+  });
+  const answer = (key = 1): PiConversationEvent => ({
+    type: "client_command_answered",
+    key,
+    handled: true,
+  });
+  const notify = (message: string) => ui({ method: "notify", message });
+  const report = (status: string, steps: [string, number][], kind = "specs") =>
+    ui({
+      method: "setWidget",
+      widgetKey: "terax:sequence",
+      widgetLines: [
+        JSON.stringify({
+          id: "r1",
+          kind,
+          template: "implement",
+          status,
+          steps: steps.map(([step, attempts], i) => ({
+            id: `0${i + 1}`,
+            status: step,
+            attempts,
+          })),
+        }),
+      ],
+    });
+  const started = [
+    send("/sequence /implement specs"),
+    notify("Starting 2 specs"),
+    report("running", [
+      ["running", 1],
+      ["pending", 0],
+    ]),
+  ];
+  const prompt = (value = "/sequence /implement specs") => ({
+    kind: "command",
+    text: value,
+    output: "",
+    interactive: true,
+  });
+  const sequence = (status: string) => ({ kind: "sequence", run: { status } });
+
+  it("shows a run while Pi still works on the command", () => {
+    const state = run(started);
+    expect(state.items).toMatchObject([prompt(), sequence("running")]);
+    expect(state.widgets).toEqual({});
+    const late = run([notify("MCP: disabled"), answer()], state);
+    expect(late.items).toEqual(state.items);
+  });
+
+  it("takes the output of a command that was answered before the report", () => {
+    const state = run([
+      send("/sequence /implement specs --parallel"),
+      notify("Starting 2 lanes"),
+      answer(),
+      report("running", [["running", 0]], "lanes"),
+      notify("MCP: disabled"),
+    ]);
+    expect(state.items).toMatchObject([
+      prompt("/sequence /implement specs --parallel"),
+      sequence("running"),
+    ]);
+  });
+
+  it("leaves other commands and malformed reports alone", () => {
+    const other = [send("/sequencer"), notify("text"), answer()];
+    const before = run(other);
+    const malformed = ui({
+      method: "setWidget",
+      widgetKey: "terax:sequence",
+      widgetLines: ["{}"],
+    });
+    expect(run([malformed], before)).toBe(before);
+    expect(run([started[2]], before).items).toMatchObject([
+      { text: "/sequencer", output: "text", interactive: false },
+      sequence("running"),
+    ]);
+    const list = [send("/sequence x --dry-run"), notify("list"), answer()];
+    expect(run(list).items).toMatchObject([{ output: "list" }]);
+  });
+
+  it("updates a run in place", () => {
+    const state = run([
+      ...started,
+      end(user("Do 01")),
+      report("failed", [
+        ["failed", 1],
+        ["pending", 0],
+      ]),
+    ]);
+    expect(state.items).toMatchObject([
+      prompt(),
+      sequence("failed"),
+      { kind: "user" },
+    ]);
+  });
+
+  it("moves a retried run below the latest command", () => {
+    const state = run([
+      ...started,
+      end(user("Do 01")),
+      report("failed", [["failed", 1]]),
+      answer(),
+      send("/sequence-retry", 2),
+      report("running", [["running", 2]]),
+      end(user("Do 01")),
+    ]);
+    expect(state.items).toMatchObject([
+      prompt(),
+      { kind: "user", step: { run: "r1", id: "01", attempt: 1 } },
+      prompt("/sequence-retry"),
+      sequence("running"),
+      { kind: "user", step: { run: "r1", id: "01", attempt: 2 } },
+    ]);
+  });
+
+  it("tags only the prompt of each spec", () => {
+    const state = run([
+      end(user("before")),
+      ...started,
+      end(user("Do 01")),
+      end(user("Also this")),
+      report("running", [
+        ["completed", 1],
+        ["running", 1],
+      ]),
+      end(user("Do 02")),
+      report("completed", [
+        ["completed", 1],
+        ["completed", 1],
+      ]),
+      end(user("after")),
+    ]);
+    const steps = state.items.flatMap((item) =>
+      item.kind === "user" ? [item.step?.id] : [],
+    );
+    expect(steps).toEqual([undefined, "01", undefined, "02", undefined]);
+  });
+
+  it("tags no prompt while lanes run elsewhere", () => {
+    const state = run([
+      report("running", [["running", 0]], "lanes"),
+      end(user("hi")),
+    ]);
+    expect(last(state)).not.toHaveProperty("step");
+  });
+
+  it("interrupts a run when Pi exits", () => {
+    const exit: PiConversationEvent = {
+      type: "client_exit",
+      code: 1,
+      stderrTail: "",
+    };
+    expect(last(run([...started, exit]))).toMatchObject({
+      run: {
+        status: "interrupted",
+        steps: [{ state: "stopped" }, { state: "waiting" }],
+      },
+    });
+    const done = run([...started, report("completed", [["completed", 1]])]);
+    expect(run([exit], done).items).toEqual(done.items);
+  });
+});
