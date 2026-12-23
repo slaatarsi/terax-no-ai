@@ -193,32 +193,32 @@ export function statusParts(
     );
 }
 
-/** The same figures, in the same order, as Pi's own footer. */
-export function usageParts({
-  tokens,
-  cost,
-  contextUsage,
-}: PiSessionStats): PiUsagePart[] {
+/** The token and cost figures of Pi's own footer, in the same order. */
+export function usageParts({ tokens, cost }: PiSessionStats): PiUsagePart[] {
   const parts: PiUsagePart[] = [];
-  const add = (label: string, prefix: string, count: number) => {
-    if (count) parts.push({ label, text: prefix + formatTokens(count) });
+  const add = (label: string, count: number) => {
+    if (count) parts.push({ label, text: formatTokens(count) });
   };
-  add("Input tokens", "↑", tokens.input);
-  add("Output tokens", "↓", tokens.output);
-  add("Cache read tokens", "R", tokens.cacheRead);
-  add("Cache write tokens", "W", tokens.cacheWrite);
+  add("Input tokens", tokens.input);
+  add("Output tokens", tokens.output);
+  add("Cache read tokens", tokens.cacheRead);
+  add("Cache write tokens", tokens.cacheWrite);
   if (cost)
     parts.push({ label: "Cost at API prices", text: `$${cost.toFixed(3)}` });
-  if (contextUsage) {
-    const { percent, contextWindow } = contextUsage;
-    const used = percent === null ? "?" : `${percent.toFixed(1)}%`;
-    parts.push({
-      label: "Context used",
-      text: `${used}/${formatTokens(contextWindow)}`,
-      level: percent === null ? undefined : usageLevel(percent),
-    });
-  }
   return parts;
+}
+
+export function contextPart({
+  contextUsage,
+}: PiSessionStats): PiUsagePart | null {
+  if (!contextUsage) return null;
+  const { percent, contextWindow } = contextUsage;
+  const used = percent === null ? "?" : `${percent.toFixed(1)}%`;
+  return {
+    label: "Context used",
+    text: `${used}/${formatTokens(contextWindow)}`,
+    level: percent === null ? undefined : usageLevel(percent),
+  };
 }
 
 export function restoreDraft(texts: string[], draft: string): string {

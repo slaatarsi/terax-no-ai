@@ -3,6 +3,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { MarkdownLink } from "@/modules/markdown/MarkdownLink";
 import { MarkdownCode } from "@/modules/markdown/markdown-code";
+import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useMemo } from "react";
 import { Streamdown } from "streamdown";
 import { blockSegments, type PiSegment } from "./lib/activity";
@@ -87,15 +89,58 @@ const SPINE_TIP = "calc(0.5rem + 1.43em / 2)";
 const SPINE = `polygon(0 0, 6px 0, 6px calc(${SPINE_TIP} - 7px), 13px ${SPINE_TIP}, 6px calc(${SPINE_TIP} + 7px), 6px 100%, 0 100%)`;
 
 /** The user's own words: the only filled band in a conversation. */
-function PromptText({ text }: { text: string }) {
+function PromptText({
+  text,
+  open = true,
+  onToggle,
+}: {
+  text: string;
+  open?: boolean;
+  /** Set if there is a reply to open and close. */
+  onToggle?: () => void;
+}) {
   return (
-    <div className="relative w-full overflow-hidden rounded-md bg-primary/15 py-2 pr-3 pl-6 text-sm font-semibold text-foreground">
+    <div
+      className={cn(
+        "relative w-full overflow-hidden rounded-md bg-primary/15 py-2 pr-3 pl-6 text-sm font-semibold text-foreground",
+        onToggle && "pr-10",
+        !open && "bg-primary/8 hover:bg-primary/15",
+      )}
+    >
       <span
         aria-hidden
         className="absolute inset-y-0 left-0 w-[13px] bg-primary"
         style={{ clipPath: SPINE }}
       />
-      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</p>
+      <p
+        className={cn(
+          "whitespace-pre-wrap [overflow-wrap:anywhere]",
+          !open && "line-clamp-1",
+        )}
+      >
+        {text}
+      </p>
+      {onToggle && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Collapse reply" : `Show reply to: ${text}`}
+          title={open ? "Collapse reply" : "Show reply"}
+          className={cn(
+            "absolute top-[calc(0.5rem+1.43em/2-0.75rem)] right-2 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+            // The whole band opens it. Once open, its text can be selected.
+            !open &&
+              "inset-0 size-full justify-end rounded-md pr-3 focus-visible:ring-inset",
+          )}
+          onClick={onToggle}
+        >
+          <HugeiconsIcon
+            icon={ArrowRight01Icon}
+            size={14}
+            className={cn("shrink-0", open && "rotate-90")}
+          />
+        </button>
+      )}
     </div>
   );
 }
@@ -185,21 +230,48 @@ type PromptBlockProps = {
   block: PiPromptBlock;
   /** The run in progress belongs to this block. */
   live: boolean;
+  latest: boolean;
+  /** Closed, only the prompt and the card of a sequence are left. */
+  open: boolean;
+  onToggle: (id: number, open: boolean) => void;
   onOpenInTerminal: (command: string) => void;
 };
 
+function isSequence(segment: PiSegment): boolean {
+  return segment.type === "item" && segment.item.kind === "sequence";
+}
+
 export const PromptBlock = memo(
-  function PromptBlock({ block, live, onOpenInTerminal }: PromptBlockProps) {
+  function PromptBlock({
+    block,
+    live,
+    latest,
+    open: wantsOpen,
+    onToggle,
+    onOpenInTerminal,
+  }: PromptBlockProps) {
+    const open = wantsOpen || !block.prompt;
+    const segments = blockSegments(block, live);
+    const hasReply = segments.some((segment) => !isSequence(segment));
     return (
       <article
         data-block={block.id}
         className={cn(
           CONVERSATION_COLUMN,
-          "flex flex-col gap-3 border-b border-border/60 px-4 py-5 select-text last:border-b-0",
+          "flex flex-col gap-3 px-4 pt-2 select-text first:pt-5 last:border-b-0 last:pb-5",
+          // Not from `open`, so that a prompt stays put when it is toggled.
+          latest && "pt-10",
+          open && "border-b border-border/60 pb-10",
         )}
       >
-        {block.prompt && <PromptText text={block.prompt.text} />}
-        {blockSegments(block, live).map((segment) => (
+        {block.prompt && (
+          <PromptText
+            text={block.prompt.text}
+            open={open}
+            onToggle={hasReply ? () => onToggle(block.id, !open) : undefined}
+          />
+        )}
+        {(open ? segments : segments.filter(isSequence)).map((segment) => (
           <Segment
             key={segment.id}
             segment={segment}
@@ -211,6 +283,9 @@ export const PromptBlock = memo(
   },
   (a, b) =>
     a.live === b.live &&
+    a.latest === b.latest &&
+    a.open === b.open &&
+    a.onToggle === b.onToggle &&
     a.onOpenInTerminal === b.onOpenInTerminal &&
     samePromptBlock(a.block, b.block),
 );
