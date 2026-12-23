@@ -512,6 +512,71 @@ describe("startup recap", () => {
   });
 });
 
+describe("MCP servers", () => {
+  const report = (value: object) =>
+    ui({
+      method: "setWidget",
+      widgetKey: "terax:mcp",
+      widgetLines: [JSON.stringify(value)],
+    });
+  const notify = (message: string, notifyType?: string) =>
+    ui({ method: "notify", message, notifyType });
+  const sent: PiConversationEvent = {
+    type: "client_command_sent",
+    key: 1,
+    text: "/mcp",
+  };
+  const answered: PiConversationEvent = {
+    type: "client_command_answered",
+    key: 1,
+    handled: true,
+  };
+  const quiet = report({ quiet: true });
+
+  it("stores them without a widget, also for a new session", () => {
+    const server = { name: "a", status: "cached", toolCount: 2, reason: null };
+    const state = run([
+      report({ servers: [server] }),
+      report({}),
+      {
+        type: "response",
+        command: "new_session",
+        success: true,
+        data: { cancelled: false },
+      },
+    ]);
+    expect(state.mcp).toEqual({ servers: [server] });
+    expect(state.widgets).toEqual({});
+  });
+
+  it("hides info messages while quiet, but no warnings and errors", () => {
+    const during = [
+      quiet,
+      notify("hidden"),
+      notify("careful", "warning"),
+      notify("broken", "error"),
+      report({ quiet: false }),
+    ];
+    expect(run([...during, notify("shown")]).startupNotices).toEqual(["shown"]);
+    for (const events of [
+      [sent, answered, ...during, notify("shown")],
+      [sent, ...during, notify("shown"), answered],
+    ]) {
+      const state = run(events);
+      expect(state.items).toMatchObject([{ kind: "command", output: "shown" }]);
+      expect(state.notifications.map(({ level }) => level)).toEqual(
+        expect.arrayContaining(["warning", "error"]),
+      );
+    }
+  });
+
+  it("is no longer quiet after an exit", () => {
+    const exit = { type: "client_exit", code: 1, stderrTail: "" } as const;
+    expect(run([quiet]).mcpQuiet).toBe(true);
+    expect(run([quiet, exit]).mcpQuiet).toBe(false);
+  });
+});
+
 it("empties the conversation for a new session unless it was cancelled", () => {
   const before: PiConversation = {
     ...initialConversation,

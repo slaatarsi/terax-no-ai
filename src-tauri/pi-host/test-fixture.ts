@@ -24,6 +24,17 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
+  pi.registerCommand("fake-mcp", {
+    description: "Report one MCP server with this status, or none",
+    handler: async (status) => {
+      const server = { name: "a b", status, toolCount: 2, disabled: false };
+      pi.events.emit("pi-mcp-adapter/status/v1", {
+        version: 1,
+        servers: status ? [server] : [],
+      });
+    },
+  });
+
   pi.registerCommand("screen", {
     description: "Open a test screen: inline, overlay or error",
     handler: async (kind, ctx) => {

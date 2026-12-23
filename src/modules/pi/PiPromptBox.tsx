@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import {
   type ClipboardEvent,
   type KeyboardEvent,
+  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
@@ -36,6 +37,7 @@ import {
 import { PiSuggestionList } from "./PiSuggestionList";
 
 type Props = {
+  inputRef: RefObject<HTMLTextAreaElement | null>;
   status: PiConversation["status"];
   cwd: string;
   visible: boolean;
@@ -48,6 +50,7 @@ type Props = {
 };
 
 export function PiPromptBox({
+  inputRef,
   status,
   cwd,
   visible,
@@ -59,7 +62,6 @@ export function PiPromptBox({
 }: Props) {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
   const running = status === "running";
   const canSend = promptCommand(draft, status) !== null;
 
@@ -116,7 +118,7 @@ export function PiPromptBox({
     if (appeared || document.activeElement === document.body) {
       inputRef.current?.focus();
     }
-  }, [visible, overlayOpen]);
+  }, [visible, overlayOpen, inputRef]);
 
   useEffect(() => {
     if (editorText) setDraft((current) => current || editorText.text);

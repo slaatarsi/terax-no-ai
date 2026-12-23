@@ -396,6 +396,7 @@ mod tests {
         records: mpsc::Receiver<Vec<u8>>,
         screens: Vec<serde_json::Value>,
         sequences: Vec<serde_json::Value>,
+        mcp: Vec<serde_json::Value>,
         request: String,
     }
 
@@ -431,6 +432,10 @@ mod tests {
                 if value["widgetKey"] == "terax:sequence" {
                     let line = value["widgetLines"][0].as_str().unwrap();
                     self.sequences.push(serde_json::from_str(line).unwrap());
+                }
+                if value["widgetKey"] == "terax:mcp" {
+                    let line = value["widgetLines"][0].as_str().unwrap();
+                    self.mcp.push(serde_json::from_str(line).unwrap());
                 }
                 if matches(&value) {
                     return;
@@ -475,6 +480,17 @@ mod tests {
 
         fn wait_sequence(&mut self) {
             self.wait("sequence", |v| v["widgetKey"] == "terax:sequence");
+        }
+
+        /// Runs a command and returns what it made the helper report on MCP.
+        fn run_mcp(&mut self, command: &str) -> Vec<serde_json::Value> {
+            self.send(serde_json::json!({
+                "id": command, "type": "prompt", "message": command
+            }));
+            self.wait(command, |v| {
+                v["id"] == command && v["data"]["disposition"] == "handled"
+            });
+            std::mem::take(&mut self.mcp)
         }
 
         fn wait_result(&mut self, id: u64, result: &str) {
@@ -524,6 +540,7 @@ mod tests {
             records,
             screens: Vec::new(),
             sequences: Vec::new(),
+            mcp: Vec::new(),
             request: String::new(),
         };
 
@@ -577,6 +594,21 @@ mod tests {
         let statuses: Vec<_> = pi.sequences.iter().map(|run| &run["status"]).collect();
         assert_eq!(statuses, ["running", "completed", "failed"]);
         assert_eq!(pi.sequences[0]["steps"][0]["path"], "specs/01-a.md");
+
+        let servers = |status: &str| json!({ "servers": [{ "name": "a b", "status": status, "toolCount": 2 }] });
+        let refresh = r#"/terax:mcp {"refresh":true}"#;
+        assert!(pi.run_mcp(refresh).is_empty());
+        assert_eq!(pi.run_mcp("/fake-mcp cached"), [servers("cached")]);
+        assert!(pi.run_mcp("/fake-mcp cached").is_empty());
+        assert!(pi.run_mcp("/fake-mcp").is_empty());
+        assert_eq!(pi.run_mcp(refresh), [servers("cached")]);
+        assert_eq!(
+            pi.run_mcp(r#"/terax:mcp {"quiet":true}"#),
+            [json!({ "quiet": true })]
+        );
+        assert!(pi.run_mcp(r#"/terax:mcp {"reload":true}"#).is_empty());
+        assert_eq!(pi.run_mcp("/fake-mcp disabled"), [servers("disabled")]);
+
         pi.open("overlay", 6);
         pi.wait_text("width=80 keys=");
 
