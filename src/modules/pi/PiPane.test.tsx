@@ -321,7 +321,7 @@ it("shows widgets above and below the prompt box", () => {
   expect(html.indexOf("below 1\nbelow 2")).toBeGreaterThan(box);
 });
 
-it("shows token, cost and context usage next to the status texts", () => {
+it("shows context usage in the footer, and tokens and cost behind the info button", () => {
   const html = render({
     status: "idle",
     statusTexts: { ext: "ext ready" },
@@ -331,9 +331,39 @@ it("shows token, cost and context usage next to the status texts", () => {
       contextUsage: { tokens: 13_545, contextWindow: 1_000_000, percent: 1.35 },
     },
   });
-  for (const text of ["↑12k", "↓1.2k", "$0.123", "1.4%/1.0M", "ext ready"])
-    expect(html).toContain(text);
+  expect(html).toContain(
+    'aria-label="Session usage: Input tokens 12k, Output tokens 1.2k, Cost at API prices $0.123"',
+  );
+  for (const text of ["1.4%/1.0M", "ext ready"]) expect(html).toContain(text);
   expect(html).not.toContain("Cache read tokens");
+});
+
+it("collapses every reply but the latest", () => {
+  const reply = (
+    id: number,
+    text: string,
+  ): PiConversation["items"][number] => ({
+    kind: "assistant",
+    id,
+    blocks: [{ type: "text", text }],
+    streaming: false,
+    stopReason: "stop",
+    error: null,
+  });
+  const html = render({
+    status: "idle",
+    items: [
+      { kind: "user", id: 1, text: "First question" },
+      reply(2, "Old answer"),
+      { kind: "user", id: 3, text: "Second question" },
+      reply(4, "New answer"),
+    ],
+  });
+  expect(html).toContain("First question</p>");
+  expect(html).not.toContain("Old answer");
+  expect(html).toContain('aria-label="Show reply to: First question"');
+  expect(html).toContain("New answer");
+  expect(html.match(/aria-label="Collapse reply"/g)).toHaveLength(1);
 });
 
 it("shows a command with its output, and a button unless it was interactive", () => {

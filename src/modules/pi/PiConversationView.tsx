@@ -16,6 +16,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import type { PiConversation, PiUserItem } from "./lib/conversation";
 import { followOutput, isAtEnd, promptTarget } from "./lib/scroll";
 import { type PiSequenceRun, stepPrompt } from "./lib/sequence";
@@ -116,6 +117,27 @@ export function PiConversationView({
     follow(true);
   }, [follow, scrollTo]);
 
+  const latestId = blocks[blocks.length - 1]?.id;
+  // The user did not send the prompt of a spec, and may be reading.
+  const automatic = !!blocks[blocks.length - 1]?.prompt?.step;
+  const [seenLatestId, setSeenLatestId] = useState(latestId);
+  /** What the user opened or closed; otherwise only the latest block is open. */
+  const [toggled, setToggled] = useState<Record<number, boolean>>({});
+  if (latestId !== seenLatestId) {
+    setSeenLatestId(latestId);
+    if (latestId === undefined) setToggled({});
+    else if (seenLatestId !== undefined) {
+      const reading = automatic && !following;
+      setToggled((all) => ({
+        ...all,
+        [seenLatestId]: reading && (all[seenLatestId] ?? true),
+      }));
+    }
+  }
+  const toggleBlock = useCallback((id: number, open: boolean) => {
+    setToggled((all) => ({ ...all, [id]: open }));
+  }, []);
+
   // Sizes, not renders: code blocks and window resizes change the height too.
   useEffect(() => {
     const scroller = scrollerRef.current;
@@ -142,11 +164,8 @@ export function PiConversationView({
   }, [follow, scrollTo]);
 
   // A loaded session arrives in one render, so it counts as one new prompt.
-  const lastPrompt = blocks[blocks.length - 1]?.prompt;
-  const lastPromptId = lastPrompt?.id;
-  const automatic = !!lastPrompt?.step;
+  const lastPromptId = blocks[blocks.length - 1]?.prompt?.id;
   useLayoutEffect(() => {
-    // The user did not send the prompt of a spec, and may be reading.
     if (automatic && !followingRef.current) return;
     if (lastPromptId !== undefined) jumpToLatest();
   }, [lastPromptId, automatic, jumpToLatest]);
@@ -195,9 +214,13 @@ export function PiConversationView({
     (run: string, id: string) => {
       const prompt = stepPrompt(stepPrompts, run, id);
       if (!prompt) return null;
-      return () => jumpTo(`:scope > article[data-block="${prompt.id}"]`);
+      return () => {
+        // Its full height has to be there before the view scrolls to it.
+        flushSync(() => toggleBlock(prompt.id, true));
+        jumpTo(`:scope > article[data-block="${prompt.id}"]`);
+      };
     },
-    [stepPrompts, jumpTo],
+    [stepPrompts, jumpTo, toggleBlock],
   );
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -233,6 +256,9 @@ export function PiConversationView({
                   key={block.id}
                   block={block}
                   live={status === "running" && index === blocks.length - 1}
+                  latest={block.id === latestId}
+                  open={toggled[block.id] ?? block.id === latestId}
+                  onToggle={toggleBlock}
                   onOpenInTerminal={onOpenInTerminal}
                 />
               ))}

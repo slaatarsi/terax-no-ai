@@ -6,34 +6,53 @@ type Result = {
   inheritedCwdForNewTab: () => string | undefined;
 };
 
+/** Only terminals and Pi work in a folder of their own. */
+function tabCwd(tab: Tab | undefined): string | null {
+  return tab?.kind === "terminal" || tab?.kind === "pi"
+    ? tab.cwd || null
+    : null;
+}
+
+/**
+ * The folder the active tab works in. A tab without one, such as a file, gets
+ * the last folder used in its own space: other spaces are other projects.
+ */
+export function workspaceCwd(
+  activeTab: Tab | undefined,
+  tabs: Tab[],
+  lastCwds: ReadonlyMap<string, string>,
+  home: string | null,
+): string | null {
+  const own = tabCwd(activeTab);
+  if (own || !activeTab) return own ?? home;
+  const { spaceId } = activeTab;
+  const sibling = tabs.find((t) => t.spaceId === spaceId && tabCwd(t));
+  return lastCwds.get(spaceId) ?? tabCwd(sibling) ?? home;
+}
+
 export function useWorkspaceCwd(
   activeTab: Tab | undefined,
   tabs: Tab[],
   home: string | null,
 ): Result {
-  const lastTerminalCwd = useRef<string | null>(null);
+  const lastCwds = useRef(new Map<string, string>());
 
   useEffect(() => {
-    if (activeTab?.kind === "terminal" && activeTab.cwd) {
-      lastTerminalCwd.current = activeTab.cwd;
-    }
+    const cwd = tabCwd(activeTab);
+    if (activeTab && cwd) lastCwds.current.set(activeTab.spaceId, cwd);
   }, [activeTab]);
 
-  const explorerRoot = useMemo<string | null>(() => {
-    if (activeTab?.kind === "terminal" && activeTab.cwd) return activeTab.cwd;
-    if (lastTerminalCwd.current) return lastTerminalCwd.current;
-    const anyTerm = tabs.find((t) => t.kind === "terminal" && t.cwd);
-    if (anyTerm?.kind === "terminal" && anyTerm.cwd) return anyTerm.cwd;
-    return home;
-  }, [activeTab, tabs, home]);
+  const explorerRoot = useMemo(
+    () => workspaceCwd(activeTab, tabs, lastCwds.current, home),
+    [activeTab, tabs, home],
+  );
 
-  const inheritedCwdForNewTab = useCallback((): string | undefined => {
-    if (activeTab?.kind === "terminal" && activeTab.cwd) return activeTab.cwd;
-    // Editor tabs inherit the last terminal's cwd (or workspace home), not
-    // the file's folder — opening a new terminal from a file shouldn't
-    // hijack the user's working directory context.
-    return lastTerminalCwd.current ?? home ?? undefined;
-  }, [activeTab, home]);
+  // A new tab opened from a file starts here too, not in the file's folder:
+  // that shouldn't hijack the user's working directory context.
+  const inheritedCwdForNewTab = useCallback(
+    () => explorerRoot ?? undefined,
+    [explorerRoot],
+  );
 
   return { explorerRoot, inheritedCwdForNewTab };
 }

@@ -749,7 +749,9 @@ export default function App() {
       : null;
 
   const activeFilePath = (() => {
-    if (activeTab?.kind === "editor") return activeTab.path;
+    if (activeTab?.kind === "editor" || activeTab?.kind === "markdown") {
+      return activeTab.path;
+    }
     if (activeTab?.kind === "git-diff") {
       if (/^([A-Za-z]:|\/|\\)/.test(activeTab.path)) return activeTab.path;
       const root = activeTab.repoRoot.replace(/[\\/]+$/, "");
@@ -762,6 +764,11 @@ export default function App() {
       return `${root}/${rel}`;
     }
     return null;
+  })();
+  const statusCwd = (() => {
+    if (activeTab?.kind === "terminal") return activeTerminalLeafCwd;
+    if (activeTab?.kind === "git-history") return activeTab.repoRoot;
+    return explorerRoot;
   })();
   const explorerActiveFilePath =
     activeTab?.kind === "editor" || activeTab?.kind === "markdown"
@@ -1560,10 +1567,10 @@ export default function App() {
 
           {!zenMode && (
             <StatusBar
-              cwd={activeCwd}
+              cwd={statusCwd}
               filePath={activeFilePath}
               home={home}
-              onCd={sendCd}
+              onCd={isTerminalTab ? sendCd : cdInNewTab}
               onWorkspaceChange={handleWorkspaceChange}
               privateActive={
                 activeTab?.kind === "terminal" && activeTab.private === true

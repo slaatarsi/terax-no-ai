@@ -23,6 +23,7 @@ import { reportPiTabSession } from "./lib/sessions";
 import { piTextStyle } from "./lib/textStyle";
 import { type PiSessionView, usePiSession } from "./lib/usePiSession";
 import {
+  contextPart,
   newAlerts,
   type PiUsageLevel,
   statusParts,
@@ -37,6 +38,7 @@ import { CONVERSATION_COLUMN } from "./PiMessage";
 import { PiModelMenus } from "./PiModelMenus";
 import { PiPromptBox } from "./PiPromptBox";
 import { PiStartupRecap } from "./PiStartupRecap";
+import { PiUsageInfo } from "./PiUsageInfo";
 
 const USAGE_COLORS: Record<PiUsageLevel, string> = {
   ok: "text-emerald-600 dark:text-emerald-400",
@@ -186,6 +188,7 @@ export function PiPaneView({
   const expandWork = usePreferencesStore((s) => s.piExpandWork);
   const { model, dialogs, stats } = conversation;
   const usage = stats ? usageParts(stats) : [];
+  const context = stats ? contextPart(stats) : null;
   const dialog: PiDialogRequest | undefined = dialogs[0];
   const widgets = Object.entries(conversation.widgets);
   const statusTexts = Object.entries(conversation.statusTexts).filter(
@@ -272,18 +275,25 @@ export function PiPaneView({
         onStop={onStop}
       />
       <Widgets widgets={widgets} placement="belowEditor" />
-      {(model || usage.length > 0 || statusTexts.length > 0 || hasMcp) && (
+      {(model ||
+        context ||
+        usage.length > 0 ||
+        statusTexts.length > 0 ||
+        hasMcp) && (
         // Smaller than the conversation, at any font size setting.
         <footer className="flex shrink-0 flex-wrap items-center gap-x-3 px-4 pb-2 text-[length:max(11px,calc(var(--text-xs)-2px))] text-muted-foreground">
-          {usage.map(({ label, text, level }) => (
+          {usage.length > 0 && <PiUsageInfo usage={usage} />}
+          {context && (
             <span
-              key={label}
-              title={label}
-              className={cn("tabular-nums", level && USAGE_COLORS[level])}
+              title={context.label}
+              className={cn(
+                "tabular-nums",
+                context.level && USAGE_COLORS[context.level],
+              )}
             >
-              {text}
+              {context.text}
             </span>
-          ))}
+          )}
           {statusTexts.map(([key, text]) => (
             <span key={key} className="tabular-nums">
               {statusParts(key, text).map((part, index) => (
