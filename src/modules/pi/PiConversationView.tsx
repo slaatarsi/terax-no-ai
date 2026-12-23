@@ -1,15 +1,23 @@
 import { Button } from "@/components/ui/button";
-import { ArrowDown02Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowDown01Icon,
+  ArrowDown02Icon,
+  ArrowUp01Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  type KeyboardEvent,
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import type { PiConversation } from "./lib/conversation";
+import { followOutput, isAtEnd, promptTarget } from "./lib/scroll";
 import { followsOutput, groupPromptBlocks } from "./lib/view";
 import { PromptBlock } from "./PiMessage";
 
@@ -20,6 +28,25 @@ type Props = {
   /** Shown after the last block: start, empty and exit states. */
   children: ReactNode;
 };
+
+/** The element's top in the scroll coordinates of `scroller`. */
+function scrollOffset(scroller: HTMLElement, element: Element): number {
+  return (
+    element.getBoundingClientRect().top -
+    scroller.getBoundingClientRect().top +
+    scroller.scrollTop
+  );
+}
+
+function findPrompt(
+  scroller: HTMLElement,
+  content: HTMLElement,
+  direction: "previous" | "next",
+): number | null {
+  const articles = [...content.querySelectorAll(":scope > article")];
+  const tops = articles.map((article) => scrollOffset(scroller, article));
+  return promptTarget(tops, direction, scroller);
+}
 
 export function PiConversationView({
   conversation,
@@ -35,17 +62,28 @@ export function PiConversationView({
   const lastTopRef = useRef(0);
   const followingRef = useRef(true);
   const [following, setFollowing] = useState(true);
+  const [hasPrevious, setHasPrevious] = useState(false);
+  const [hasNext, setHasNext] = useState(false);
 
   const follow = useCallback((next: boolean) => {
     followingRef.current = next;
     setFollowing(next);
+    const scroller = scrollerRef.current;
+    const content = contentRef.current;
+    if (next || !scroller || !content) return;
+    setHasPrevious(findPrompt(scroller, content, "previous") !== null);
+    setHasNext(findPrompt(scroller, content, "next") !== null);
   }, []);
-  const scrollToEnd = useCallback(() => {
+  const scrollTo = useCallback((top: number) => {
     const scroller = scrollerRef.current;
     if (!scroller) return;
-    scroller.scrollTop = scroller.scrollHeight;
+    scroller.scrollTop = top;
     lastTopRef.current = scroller.scrollTop;
   }, []);
+  const jumpToLatest = useCallback(() => {
+    scrollTo(scrollerRef.current?.scrollHeight ?? 0);
+    follow(true);
+  }, [follow, scrollTo]);
 
   // Sizes, not renders: code blocks and window resizes change the height too.
   useEffect(() => {
@@ -53,18 +91,65 @@ export function PiConversationView({
     const content = contentRef.current;
     if (!scroller || !content) return;
     const observer = new ResizeObserver(() => {
-      if (followingRef.current) scrollToEnd();
+      if (!followingRef.current) {
+        follow(isAtEnd(scroller));
+        return;
+      }
+      const newest = content.querySelector(
+        ":scope > article:last-of-type > :last-child",
+      );
+      const output = followOutput(
+        scroller,
+        newest ? scrollOffset(scroller, newest) : 0,
+      );
+      scrollTo(output.top);
+      follow(output.following);
     });
     observer.observe(scroller);
     observer.observe(content);
     return () => observer.disconnect();
-  }, [scrollToEnd]);
+  }, [follow, scrollTo]);
+
+  // A loaded session arrives in one render, so it counts as one new prompt.
+  const lastPromptId = blocks[blocks.length - 1]?.prompt?.id;
+  useLayoutEffect(() => {
+    if (lastPromptId !== undefined) jumpToLatest();
+  }, [lastPromptId, jumpToLatest]);
 
   const onScroll = () => {
     const scroller = scrollerRef.current;
-    if (!scroller) return;
+    // The event of our own scrolling, which already chose whether to follow.
+    if (!scroller || scroller.scrollTop === lastTopRef.current) return;
     follow(followsOutput(followingRef.current, lastTopRef.current, scroller));
     lastTopRef.current = scroller.scrollTop;
+  };
+
+  // Enter and Space on a button arrive as clicks too.
+  const onClickCapture = (event: MouseEvent) => {
+    if (!(event.target as Element).closest("[aria-expanded]")) return;
+    followingRef.current = false;
+    requestAnimationFrame(() => {
+      if (scrollerRef.current) follow(isAtEnd(scrollerRef.current));
+    });
+  };
+
+  const goToPrompt = (direction: "previous" | "next") => {
+    const scroller = scrollerRef.current;
+    const content = contentRef.current;
+    if (!scroller || !content) return;
+    const top = findPrompt(scroller, content, direction);
+    if (top === null) return;
+    scrollTo(top);
+    follow(isAtEnd(scroller));
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    goToPrompt(event.key === "ArrowUp" ? "previous" : "next");
   };
 
   return (
@@ -72,8 +157,12 @@ export function PiConversationView({
       <section
         ref={scrollerRef}
         aria-label="Pi conversation"
-        className="h-full overflow-y-auto"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the focus lets the keyboard scroll it.
+        tabIndex={0}
+        className="h-full overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
         onScroll={onScroll}
+        onClickCapture={onClickCapture}
+        onKeyDown={onKeyDown}
       >
         <div ref={contentRef}>
           {blocks.map((block, index) => (
@@ -85,7 +174,10 @@ export function PiConversationView({
             />
           ))}
           {queued.length > 0 && (
-            <ul aria-label="Queued prompts" className="px-4 py-3 select-text">
+            <ul
+              aria-label="Queued prompts"
+              className="mx-auto w-full max-w-[calc(var(--text-sm)*46)] px-4 py-3 select-text"
+            >
               {queued.map((text, index) => (
                 <li
                   // biome-ignore lint/suspicious/noArrayIndexKey: queued texts have no ID and can repeat.
@@ -104,18 +196,32 @@ export function PiConversationView({
         </div>
       </section>
       {!following && (
-        <Button
-          size="xs"
-          variant="secondary"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2"
-          onClick={() => {
-            follow(true);
-            scrollToEnd();
-          }}
-        >
-          <HugeiconsIcon icon={ArrowDown02Icon} />
-          Jump to latest
-        </Button>
+        <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-4xl border border-border bg-popover p-1">
+          <Button
+            size="icon-xs"
+            variant="secondary"
+            aria-label="Previous prompt"
+            title="Previous prompt"
+            disabled={!hasPrevious}
+            onClick={() => goToPrompt("previous")}
+          >
+            <HugeiconsIcon icon={ArrowUp01Icon} />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="secondary"
+            aria-label="Next prompt"
+            title="Next prompt"
+            disabled={!hasNext}
+            onClick={() => goToPrompt("next")}
+          >
+            <HugeiconsIcon icon={ArrowDown01Icon} />
+          </Button>
+          <Button size="xs" variant="secondary" onClick={jumpToLatest}>
+            <HugeiconsIcon icon={ArrowDown02Icon} />
+            Jump to latest
+          </Button>
+        </div>
       )}
     </div>
   );
