@@ -1,10 +1,12 @@
-@import "tailwindcss";
+/* Only the app: any other scanned file, such as a document, would reload the
+ * whole window in development each time it is saved. */
+@import "tailwindcss" source("..");
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "./fonts.css";
 @import "./code-highlight.css";
 
-@source "../../node_modules/streamdown/dist/index.js";
+@source "../../node_modules/streamdown/dist/*.js";
 
 @custom-variant dark (&:is(.dark *));
 
