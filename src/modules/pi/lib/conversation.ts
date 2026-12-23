@@ -1,3 +1,4 @@
+import { MCP_KEY, type PiMcpServer, parseMcpReport } from "./mcpServers";
 import {
   MODELS_KEY,
   type PiModelOptions,
@@ -118,6 +119,10 @@ export type PiConversation = {
   model: PiModel | null;
   /** Null until the helper extension reports them. */
   modelOptions: PiModelOptions | null;
+  /** Null until the user's MCP adapter reports them. */
+  mcp: { servers: PiMcpServer[] } | null;
+  /** Terax runs commands of its own, whose `info` messages stay hidden. */
+  mcpQuiet: boolean;
   thinkingLevel: string | null;
   stats: PiSessionStats | null;
   /** Null when Pi's settings hide it, or the helper extension is missing. */
@@ -156,6 +161,8 @@ export const initialConversation: PiConversation = {
   sessionName: null,
   model: null,
   modelOptions: null,
+  mcp: null,
+  mcpQuiet: false,
   thinkingLevel: null,
   stats: null,
   startup: null,
@@ -650,7 +657,7 @@ function applyUiRequest(
         ),
       };
       // Warnings and errors are shown as toasts.
-      return notification.level === "info"
+      return notification.level === "info" && !state.mcpQuiet
         ? updateCommand(addStartupNotice(next, notification.text), (item) =>
             addOutput(item, notification.text),
           )
@@ -681,6 +688,13 @@ function applyUiRequest(
       if (key === MODELS_KEY) {
         const modelOptions = parseModelOptions(widgetLines);
         return modelOptions ? { ...state, modelOptions } : state;
+      }
+      if (key === MCP_KEY) {
+        const report = parseMcpReport(widgetLines);
+        if (!report) return state;
+        return "quiet" in report
+          ? { ...state, mcpQuiet: report.quiet }
+          : { ...state, mcp: report };
       }
       if (key === SEQUENCE_KEY) {
         const run = parseSequence(widgetLines);
@@ -719,6 +733,7 @@ function applyExit(state: PiConversation, exit: PiExitInfo): PiConversation {
     ...state,
     status: "exited",
     exit,
+    mcpQuiet: false,
     dialogs: [],
     items: state.items.map((item) => {
       if (item.kind === "assistant" && item.streaming) {

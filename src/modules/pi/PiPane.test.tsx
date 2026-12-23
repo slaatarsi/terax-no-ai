@@ -406,3 +406,28 @@ it("shows a sequence run as a card with a jump to its prompts", () => {
   expect(failed.match(/Show output/g)).toHaveLength(1);
   expect(failed).toContain('data-block="2"');
 });
+
+it("shows the MCP button in place of the adapter's status text", () => {
+  const mcp = "MCP: 0 servers enabled";
+  const statusTexts = { ext: "ext ready", mcp };
+  const button = (html: string) =>
+    html.match(/<button[^>]*aria-label="MCP[^>]*>/)?.[0];
+
+  const before = render({ status: "idle", statusTexts });
+  expect(button(before)).toContain(`aria-label="${mcp}"`);
+  expect(before.split(`>${mcp}<`)).toHaveLength(2);
+  expect(before).toContain("ext ready");
+
+  const servers = (
+    ["connected", "failed", "needs-auth", "disabled"] as const
+  ).map((status) => ({ name: status, status, toolCount: 0, reason: null }));
+  const after = render({ status: "idle", statusTexts, mcp: { servers } });
+  expect(button(after)).toContain(
+    'aria-label="MCP servers: 3 of 4 on, 1 failed, sign-in needed"',
+  );
+  expect(after).toContain(">MCP 3 of 4<");
+  expect(after).not.toContain(mcp);
+  expect(after).toContain("ext ready");
+
+  expect(button(render(talk))).toBeUndefined();
+});

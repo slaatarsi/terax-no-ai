@@ -4,12 +4,19 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ComponentProps, useCallback, useEffect, useRef } from "react";
+import {
+  type ComponentProps,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { toast } from "sonner";
 import { PiExpandWorkContext } from "./lib/activity";
 import type { PiWidget } from "./lib/conversation";
 import type { PiDialogAnswer } from "./lib/dialogs";
 import type { PiScreen } from "./lib/extensionScreens";
+import { opensMcpMenu } from "./lib/mcpServers";
 import { PiOpenFileContext, resolveToolPath } from "./lib/openFile";
 import type { PiDialogRequest } from "./lib/protocol";
 import { reportPiTabSession } from "./lib/sessions";
@@ -25,6 +32,7 @@ import { PiConversationView } from "./PiConversationView";
 import { PiDialog } from "./PiDialog";
 import { PiExtensionScreen } from "./PiExtensionScreen";
 import { PiGitContext } from "./PiGitContext";
+import { PiMcpMenu } from "./PiMcpMenu";
 import { CONVERSATION_COLUMN } from "./PiMessage";
 import { PiModelMenus } from "./PiModelMenus";
 import { PiPromptBox } from "./PiPromptBox";
@@ -181,8 +189,24 @@ export function PiPaneView({
   const dialog: PiDialogRequest | undefined = dialogs[0];
   const widgets = Object.entries(conversation.widgets);
   const statusTexts = Object.entries(conversation.statusTexts).filter(
-    ([, text]) => text.trim(),
+    ([key, text]) => key !== "mcp" && text.trim(),
   );
+  const mcpText = conversation.statusTexts.mcp?.trim() ?? "";
+  const hasMcp = mcpText !== "" || !!conversation.mcp?.servers.length;
+  const promptRef = useRef<HTMLTextAreaElement>(null);
+  const mcpFocusBackRef = useRef<HTMLElement>(null);
+  const [mcpOpen, setMcpOpen] = useState(false);
+  const exited = conversation.status === "exited";
+  useEffect(() => {
+    if (!visible || exited) setMcpOpen(false);
+  }, [visible, exited]);
+
+  const sendPrompt = async (text: string) => {
+    if (!hasMcp || !opensMcpMenu(text)) return onSend(text);
+    mcpFocusBackRef.current = promptRef.current;
+    setMcpOpen(true);
+  };
+
   return (
     <div
       className={cn(
@@ -237,17 +261,18 @@ export function PiPaneView({
         />
       )}
       <PiPromptBox
+        inputRef={promptRef}
         status={conversation.status}
         cwd={cwd}
         visible={visible}
         overlayOpen={dialog !== undefined || screens.length > 0}
         editorText={conversation.editorText}
         onRequest={onRequest}
-        onSend={onSend}
+        onSend={sendPrompt}
         onStop={onStop}
       />
       <Widgets widgets={widgets} placement="belowEditor" />
-      {(model || usage.length > 0 || statusTexts.length > 0) && (
+      {(model || usage.length > 0 || statusTexts.length > 0 || hasMcp) && (
         // Smaller than the conversation, at any font size setting.
         <footer className="flex shrink-0 flex-wrap items-center gap-x-3 px-4 pb-2 text-[length:max(11px,calc(var(--text-xs)-2px))] text-muted-foreground">
           {usage.map(({ label, text, level }) => (
@@ -272,6 +297,17 @@ export function PiPaneView({
               ))}
             </span>
           ))}
+          {hasMcp && (
+            <PiMcpMenu
+              conversation={conversation}
+              statusText={mcpText}
+              open={mcpOpen}
+              onOpenChange={setMcpOpen}
+              focusBackRef={mcpFocusBackRef}
+              onRequest={onRequest}
+              onOpenInTerminal={onOpenInTerminal}
+            />
+          )}
           <PiModelMenus conversation={conversation} onRequest={onRequest} />
         </footer>
       )}

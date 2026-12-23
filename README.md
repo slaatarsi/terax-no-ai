@@ -33,12 +33,14 @@ A Pi tab is an optional graphical view of the Pi you installed. Terax runs it as
 
 If Pi has the Pi Sequence extension, a run of `/sequence` appears as a card with each spec's state, time, and failure. While a run is unfinished, a bar above the prompt box shows its progress, with buttons to pause, stop, retry, skip, or resume.
 
+If Pi has the `pi-mcp-adapter` extension, the **MCP** button below the prompt box, or `/mcp-settings`, opens a menu that turns MCP servers on and off for this project. Choose **Apply** to make all changes at once; this reloads Pi's extensions and keeps the conversation.
+
 Custom screens from Pi extensions open in a popup over the conversation. For this, Terax loads a small helper extension into the Pi of the tab; your Pi settings are not changed. The text a command reports appears in the conversation. If a command needs a real terminal, choose **Open in terminal** below it: Terax starts Pi with the same profile in a new terminal tab, without a saved session, and types the command for you to send.
 
 Limits:
 
 - Pi tabs are not available in WSL workspaces.
-- Extensions that open their screen only in a terminal, such as `/mcp`, show text at most. Use **Open in terminal** for those.
+- Extensions that open their screen only in a terminal show text at most. Use **Open in terminal** for those.
 - Live widgets that extensions draw themselves, such as Sequence's progress display, are not shown. Widgets made of plain text are.
 - Command output is not part of Pi's history. It is gone after a restart or `/new`.
 - Pi tabs are not restored after Terax restarts. Resume the session instead.

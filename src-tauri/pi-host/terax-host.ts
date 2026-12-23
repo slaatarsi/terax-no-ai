@@ -1,7 +1,7 @@
 // Pi extension that Terax loads into `pi --mode rpc`, where `ctx.ui.custom()`
 // does nothing. It draws those screens as terminal output for a Terax popup.
 // It also reports what Pi loaded and how Pi Sequence runs go, and handles the default model and effort,
-// which RPC mode does not.
+// which RPC mode does not, and the MCP servers of `pi-mcp-adapter`.
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, relative, sep } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
@@ -12,7 +12,11 @@ const KEY = "terax:screen";
 const STARTUP_KEY = "terax:startup";
 const MODELS_KEY = "terax:models";
 const SEQUENCE_KEY = "terax:sequence";
+const MCP_KEY = "terax:mcp";
 const HELPER_FILE = "terax-host.ts";
+
+// Documented by `pi-mcp-adapter` for other extensions.
+const MCP_STATUS_EVENT = "pi-mcp-adapter/status/v1";
 
 // Private state of the Pi Sequence extension: may be missing or look different.
 const SEQUENCE_RUNTIME = Symbol.for("pi-sequence.runtime");
@@ -320,9 +324,54 @@ function reportSequence(ctx: any): boolean {
   return true;
 }
 
+/** Null for an empty snapshot, which only says that a session ended. */
+function mcpReport(snapshot: any): string | null {
+  if (snapshot?.version !== 1 || !snapshot.servers?.length) return null;
+  const servers = snapshot.servers.map(
+    ({ name, status, toolCount, blockedReason: reason }: any) => ({
+      name,
+      status,
+      toolCount,
+      reason,
+    }),
+  );
+  return JSON.stringify({ servers });
+}
+
 export default function (pi: ExtensionAPI) {
   const openScreens = new Set<() => void>();
   let sequenceTimer: NodeJS.Timeout | undefined;
+  // Kept, because `ctx.ui` throws after a reload, also after a failed one.
+  let rpcUi: any;
+  let mcpServers: string | undefined;
+
+  const sendMcp = (json?: string) => {
+    if (json) rpcUi?.setWidget(MCP_KEY, [json]);
+  };
+
+  const stopMcpReports = pi.events.on(MCP_STATUS_EVENT, (snapshot) => {
+    try {
+      const json = mcpReport(snapshot);
+      if (!json || json === mcpServers) return;
+      mcpServers = json;
+      sendMcp(json);
+    } catch {
+      // Only informative: Pi must work the same without this report.
+    }
+  });
+
+  async function handleMcp(args: string, ctx: any) {
+    try {
+      const { quiet, reload, refresh } = JSON.parse(args);
+      if (typeof quiet === "boolean") sendMcp(JSON.stringify({ quiet }));
+      if (refresh) sendMcp(mcpServers);
+      if (reload) await ctx.reload();
+    } catch (error) {
+      // Thrown, it would become a line in the conversation.
+      const message = error instanceof Error ? error.message : String(error);
+      rpcUi?.notify(message, "error");
+    }
+  }
 
   function showScreen(ui: any, factory: any, options: any): Promise<unknown> {
     const id = (shared.__teraxScreenId ?? 0) + 1;
@@ -472,8 +521,15 @@ export default function (pi: ExtensionAPI) {
     handler: handleModels,
   });
 
+  pi.registerCommand(MCP_KEY, {
+    description: "Used by Terax for its MCP server menu",
+    handler: handleMcp,
+  });
+
   pi.on("session_start", (_event, ctx) => {
     if (ctx.mode !== "rpc") return;
+    rpcUi = ctx.ui;
+    sendMcp(mcpServers);
     // Only informative: a Pi without these functions works as before.
     reportStartup(ctx).catch(() => undefined);
     // On failure Terax shows the model and effort without menus.
@@ -500,6 +556,7 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_shutdown", (_event, ctx) => {
     clearInterval(sequenceTimer);
+    stopMcpReports();
     // Before the extensions of a next session can notify.
     if (ctx.mode === "rpc") ctx.ui.setWidget(STARTUP_KEY, undefined);
     for (const cancel of [...openScreens]) cancel();
