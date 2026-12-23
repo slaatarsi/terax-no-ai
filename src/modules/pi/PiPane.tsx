@@ -247,7 +247,11 @@ export function PiPaneView({
             <span
               key={label}
               title={label}
-              className={cn("tabular-nums", level && USAGE_COLORS[level])}
+              className={cn(
+                // Smaller than the rest of the footer, at any font size setting.
+                "text-[length:max(11px,calc(var(--text-xs)-2px))] tabular-nums",
+                level && USAGE_COLORS[level],
+              )}
             >
               {text}
             </span>
