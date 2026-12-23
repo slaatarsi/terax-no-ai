@@ -557,6 +557,13 @@ export default function App() {
     [openPiTab, inheritedCwdForNewTab],
   );
 
+  const openPiTabInFolder = useCallback(
+    (cwd: string, profile: string | null) => {
+      openPiTab({ cwd, profile, sessionId: null });
+    },
+    [openPiTab],
+  );
+
   const [piPicker, setPiPicker] = useState({ open: false, cwd: "" });
   const pickPiSession = useCallback(() => {
     const cwd = inheritedCwdForNewTab();
@@ -1532,6 +1539,7 @@ export default function App() {
                         onPiTitle={handlePiTitle}
                         onOpenPiFile={openFileTab}
                         onOpenPiInTerminal={openPiInTerminal}
+                        onOpenPiTab={openPiTabInFolder}
                       />
                     </div>
 

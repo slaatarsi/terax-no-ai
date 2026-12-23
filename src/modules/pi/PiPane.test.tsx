@@ -27,6 +27,7 @@ function render(
       screens={screens}
       profile={null}
       cwd="C:/work/project"
+      home={null}
       visible
       onRequest={vi.fn()}
       onSend={vi.fn()}
@@ -34,6 +35,7 @@ function render(
       onRestart={vi.fn()}
       onAnswer={vi.fn()}
       onOpenInTerminal={vi.fn()}
+      onOpenWorktree={vi.fn()}
     />,
   );
   return html.replace(/<!-- -->/g, "");
@@ -82,15 +84,17 @@ it("starts in the starting state with a labelled conversation", () => {
       cwd="C:\work\project"
       visible
       title="Pi"
-      home={null}
+      home="C:\work"
       onTitle={vi.fn()}
       onOpenFile={vi.fn()}
       onOpenInTerminal={vi.fn()}
+      onOpenWorktree={vi.fn()}
     />,
   );
   expect(html).toContain("Starting Pi");
   expect(html).toContain('aria-label="Pi conversation"');
   expect(html).toContain("pi-work");
+  expect(html).toContain(">~/<");
   expect(html).toContain(">project<");
 });
 

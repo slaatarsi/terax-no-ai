@@ -21,6 +21,7 @@ import {
 import { PiConversationView } from "./PiConversationView";
 import { PiDialog } from "./PiDialog";
 import { PiExtensionScreen } from "./PiExtensionScreen";
+import { PiGitContext } from "./PiGitContext";
 import { PiPromptBox } from "./PiPromptBox";
 
 const USAGE_COLORS: Record<PiUsageLevel, string> = {
@@ -40,6 +41,7 @@ type Props = {
   onTitle: (title: string) => void;
   onOpenFile: (path: string) => void;
   onOpenInTerminal: (command: string) => void;
+  onOpenWorktree: (path: string) => void;
 };
 
 export function PiPane({
@@ -53,6 +55,7 @@ export function PiPane({
   onTitle,
   onOpenFile,
   onOpenInTerminal,
+  onOpenWorktree,
 }: Props) {
   const { request, send, stop, restart, answer, ...session } = usePiSession({
     profile,
@@ -114,6 +117,7 @@ export function PiPane({
         {...session}
         profile={profile}
         cwd={cwd}
+        home={home}
         visible={visible}
         onRequest={request}
         onSend={send}
@@ -121,13 +125,22 @@ export function PiPane({
         onRestart={restart}
         onAnswer={answer}
         onOpenInTerminal={openInTerminal}
+        onOpenWorktree={onOpenWorktree}
       />
     </PiOpenFileContext>
   );
 }
 
 type ViewProps = PiSessionView &
-  Pick<Props, "profile" | "cwd" | "visible" | "onOpenInTerminal"> &
+  Pick<
+    Props,
+    | "profile"
+    | "cwd"
+    | "home"
+    | "visible"
+    | "onOpenInTerminal"
+    | "onOpenWorktree"
+  > &
   Pick<
     ComponentProps<typeof PiPromptBox>,
     "onRequest" | "onSend" | "onStop"
@@ -144,6 +157,7 @@ export function PiPaneView({
   screens,
   profile,
   cwd,
+  home,
   visible,
   onRequest,
   onSend,
@@ -151,12 +165,12 @@ export function PiPaneView({
   onRestart,
   onAnswer,
   onOpenInTerminal,
+  onOpenWorktree,
 }: ViewProps) {
   const { model, thinkingLevel, dialogs, stats } = conversation;
   const usage = stats ? usageParts(stats) : [];
   const dialog: PiDialogRequest | undefined = dialogs[0];
   const widgets = Object.entries(conversation.widgets);
-  const folder = cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
   const statusTexts = Object.entries(conversation.statusTexts).filter(
     ([, text]) => text.trim(),
   );
@@ -169,9 +183,13 @@ export function PiPaneView({
     >
       <header className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-1.5 text-[11px] text-muted-foreground">
         <HugeiconsIcon icon={PiLogoIcon} size={12} className="shrink-0" />
-        <span className="truncate text-foreground" title={cwd}>
-          {folder}
-        </span>
+        <PiGitContext
+          cwd={cwd}
+          home={home}
+          visible={visible}
+          status={conversation.status}
+          onOpenWorktree={onOpenWorktree}
+        />
         <span className="shrink-0">{profile ?? "pi"}</span>
         {model && <span className="truncate">{model}</span>}
         {thinkingLevel && (
