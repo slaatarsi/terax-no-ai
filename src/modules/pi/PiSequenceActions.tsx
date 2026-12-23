@@ -12,22 +12,30 @@ import { toast } from "sonner";
 import { type PiSequenceRun, sequenceActions } from "./lib/sequence";
 import { errorText } from "./lib/view";
 
-const PiSequenceControlContext = createContext<{
+export const PiSequenceControlContext = createContext<{
   run: PiSequenceRun | null;
   /** A command was sent, and neither answered nor followed by a change. */
   busy: boolean;
+  /** Pi has ended, so nothing can be sent. */
+  exited: boolean;
   execute: (command: string) => void;
 } | null>(null);
 
 type ProviderProps = {
   /** The run that can be controlled: the newest one, while Pi is alive. */
   run: PiSequenceRun | null;
+  exited?: boolean;
   onSend: (text: string) => Promise<void>;
   children: ReactNode;
 };
 
 /** One state for the card and the bar, so that neither repeats the other. */
-export function PiSequenceControls({ run, onSend, children }: ProviderProps) {
+export function PiSequenceControls({
+  run,
+  exited = false,
+  onSend,
+  children,
+}: ProviderProps) {
   const onSendRef = useRef(onSend);
   onSendRef.current = onSend;
   const mountedRef = useRef(false);
@@ -52,8 +60,8 @@ export function PiSequenceControls({ run, onSend, children }: ProviderProps) {
         setSent((current) => (current === mine ? null : current));
       }
     };
-    return { run, busy, execute };
-  }, [run, busy]);
+    return { run, busy, exited, execute };
+  }, [run, busy, exited]);
   return (
     <PiSequenceControlContext value={control}>
       {children}

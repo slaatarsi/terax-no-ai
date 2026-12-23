@@ -3,13 +3,15 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { MarkdownLink } from "@/modules/markdown/MarkdownLink";
 import { MarkdownCode } from "@/modules/markdown/markdown-code";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Streamdown } from "streamdown";
 import { blockSegments, type PiSegment } from "./lib/activity";
 import type { PiCommandItem, PiNoticeItem } from "./lib/conversation";
+import { parseSequencePreview } from "./lib/sequencePreview";
 import { type PiPromptBlock, samePromptBlock } from "./lib/view";
 import { PiActivity } from "./PiActivity";
 import { PiSequenceCard } from "./PiSequenceCard";
+import { PiSequencePreview } from "./PiSequencePreview";
 
 /** One centred column of about 85 characters that grows with the font size. */
 export const CONVERSATION_COLUMN =
@@ -105,6 +107,18 @@ function CommandOutput({
   item: PiCommandItem;
   onOpenInTerminal: (command: string) => void;
 }) {
+  const preview = useMemo(
+    () => parseSequencePreview(text, output),
+    [text, output],
+  );
+  if (preview) {
+    return (
+      <div className="flex flex-col gap-2">
+        <PromptText text={text} />
+        <PiSequencePreview command={text} preview={preview} />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-start gap-2">
       <PromptText text={text} />
