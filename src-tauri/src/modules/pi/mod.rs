@@ -1,3 +1,4 @@
+mod pasted;
 mod saved;
 mod session;
 mod splitter;
@@ -261,6 +262,23 @@ pub fn pi_rpc_kill(state: tauri::State<'_, PiState>, id: u32) {
     if let Some(session) = state.get(id) {
         tauri::async_runtime::spawn_blocking(move || session.shutdown());
     }
+}
+
+/// Saves the image in the request body to a temporary file and returns its path.
+#[tauri::command]
+pub async fn pi_save_pasted_image(request: tauri::ipc::Request<'_>) -> Result<String, String> {
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        // Tauri's fallback when its custom protocol is not available.
+        tauri::ipc::InvokeBody::Json(value) => {
+            serde_json::from_value(value.clone()).map_err(|e| e.to_string())?
+        }
+    };
+    blocking(move || {
+        let path = pasted::save_image(&std::env::temp_dir(), &bytes)?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
 }
 
 #[tauri::command]

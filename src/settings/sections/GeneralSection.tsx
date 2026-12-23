@@ -11,10 +11,13 @@ import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import type { ThemePref } from "@/modules/settings/store";
 import {
+  PI_FONT_SIZES,
   setAutostart,
   setConfirmCloseRunningTerminal,
   setDefaultWorkspaceEnv,
   setExplorerGitDecorations,
+  setPiFontSize,
+  setPiFontWeight,
   setRestoreWindowState,
   setShowHidden,
   setSidebarSide,
@@ -55,7 +58,7 @@ const APPEARANCE: {
   { id: "dark", label: "Dark", icon: Moon02Icon },
 ];
 
-const TERMINAL_FONT_WEIGHTS = [
+const FONT_WEIGHTS = [
   { value: "normal", label: "Normal" },
   { value: "500", label: "Medium" },
   { value: "600", label: "Semi-Bold" },
@@ -100,6 +103,8 @@ export function GeneralSection() {
     (s) => s.terminalLetterSpacing,
   );
   const terminalFontSize = usePreferencesStore((s) => s.terminalFontSize);
+  const piFontSize = usePreferencesStore((s) => s.piFontSize);
+  const piFontWeight = usePreferencesStore((s) => s.piFontWeight);
   const terminalScrollback = usePreferencesStore((s) => s.terminalScrollback);
   const confirmCloseRunningTerminal = usePreferencesStore(
     (s) => s.confirmCloseRunningTerminal,
@@ -320,7 +325,7 @@ export function GeneralSection() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {TERMINAL_FONT_WEIGHTS.map((w) => (
+              {FONT_WEIGHTS.map((w) => (
                 <SelectItem
                   key={w.value}
                   value={w.value}
@@ -482,6 +487,55 @@ export function GeneralSection() {
             checked={confirmCloseRunningTerminal}
             onCheckedChange={(v) => void setConfirmCloseRunningTerminal(v)}
           />
+        </SettingRow>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <Label>Pi tab</Label>
+        <SettingRow title="Font size" description="Text size in Pi tabs.">
+          <Select
+            value={String(piFontSize)}
+            onValueChange={(v) => void setPiFontSize(Number(v))}
+          >
+            <SelectTrigger className="h-8 w-28 text-[12px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PI_FONT_SIZES.map((size) => (
+                <SelectItem
+                  key={size}
+                  value={String(size)}
+                  className="text-[12px]"
+                >
+                  {size} px
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </SettingRow>
+        <SettingRow
+          title="Font weight"
+          description="Text thickness in Pi tabs."
+        >
+          <Select
+            value={piFontWeight}
+            onValueChange={(v) => void setPiFontWeight(v)}
+          >
+            <SelectTrigger className="h-8 w-28 text-[12px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {FONT_WEIGHTS.map((w) => (
+                <SelectItem
+                  key={w.value}
+                  value={w.value}
+                  className="text-[12px]"
+                >
+                  {w.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </SettingRow>
       </div>
 

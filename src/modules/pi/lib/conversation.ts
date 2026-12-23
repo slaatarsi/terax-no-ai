@@ -1,3 +1,8 @@
+import {
+  MODELS_KEY,
+  type PiModelOptions,
+  parseModelOptions,
+} from "./modelOptions";
 import type {
   PiAssistantContent,
   PiAssistantDelta,
@@ -7,6 +12,7 @@ import type {
   PiExitInfo,
   PiImageContent,
   PiMessage,
+  PiModel,
   PiNotifyLevel,
   PiRecord,
   PiResponse,
@@ -94,7 +100,9 @@ export type PiConversation = {
   followUp: string[];
   sessionId: string | null;
   sessionName: string | null;
-  model: string | null;
+  model: PiModel | null;
+  /** Null until the helper extension reports them. */
+  modelOptions: PiModelOptions | null;
   thinkingLevel: string | null;
   stats: PiSessionStats | null;
   /** Null when Pi's settings hide it, or the helper extension is missing. */
@@ -132,6 +140,7 @@ export const initialConversation: PiConversation = {
   sessionId: null,
   sessionName: null,
   model: null,
+  modelOptions: null,
   thinkingLevel: null,
   stats: null,
   startup: null,
@@ -499,7 +508,7 @@ function applyResponse(
       status: state.status === "starting" ? ready : state.status,
       sessionId: data.sessionId,
       sessionName: data.sessionName ?? null,
-      model: data.model ? (data.model.name ?? data.model.id) : null,
+      model: data.model ?? null,
       thinkingLevel: data.thinkingLevel,
     };
   }
@@ -588,11 +597,15 @@ function applyUiRequest(
       const { widgetKey: key, widgetLines, widgetPlacement } = request;
       if (key === STARTUP_KEY) {
         const startup = parseStartup(widgetLines);
-        // Without lines a session starts. A new one does so before Pi answers
-        // `new_session`, so its notices cannot wait for that answer.
+        // Without lines a session ended. The next one can notify before Pi
+        // answers `new_session`, so that answer is too late to clear them.
         return widgetLines
           ? { ...state, startup }
           : { ...state, startup, startupNotices: [] };
+      }
+      if (key === MODELS_KEY) {
+        const modelOptions = parseModelOptions(widgetLines);
+        return modelOptions ? { ...state, modelOptions } : state;
       }
       if (!widgetLines) {
         return { ...state, widgets: without(state.widgets, key) };

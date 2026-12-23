@@ -91,7 +91,8 @@ export function suggestCommands(
   const taken = new Set(BUILTIN_COMMANDS.map(({ name }) => name));
   const all = [...BUILTIN_COMMANDS];
   for (const command of commands) {
-    if (taken.has(command.name)) continue;
+    // Commands of the helper extension are not for typing.
+    if (taken.has(command.name) || command.name.startsWith("terax:")) continue;
     taken.add(command.name);
     all.push(command);
   }

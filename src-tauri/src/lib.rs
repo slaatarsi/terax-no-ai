@@ -382,6 +382,7 @@ pub fn run() {
             pi::pi_rpc_send,
             pi::pi_rpc_kill,
             pi::pi_list_sessions,
+            pi::pi_save_pasted_image,
             fs::search::fs_search,
             fs::search::fs_list_files,
             fs::grep::fs_grep,

@@ -29,6 +29,9 @@ const TOOL_LABEL: Record<PiToolState, string> = {
   failed: "Failed",
 };
 
+/** Shown with their details; other tools only when they fail. */
+const OPEN_TOOLS = new Set(["read", "write", "edit", "bash"]);
+
 type Props = {
   name: string;
   args: unknown;
@@ -49,7 +52,7 @@ export const PiToolRow = memo(function PiToolRow({
   const summary = summarizeToolArgs(args);
   return (
     <Collapsible
-      open={toggled ?? state === "failed"}
+      open={toggled ?? (OPEN_TOOLS.has(name) || state === "failed")}
       onOpenChange={setToggled}
       className="min-w-0 font-mono text-xs"
     >

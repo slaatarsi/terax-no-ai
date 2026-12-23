@@ -2,6 +2,7 @@ import { PiLogoIcon } from "@/components/piLogoIcon";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
+import { usePreferencesStore } from "@/modules/settings/preferences";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ComponentProps, useCallback, useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import type { PiScreen } from "./lib/extensionScreens";
 import { PiOpenFileContext, resolveToolPath } from "./lib/openFile";
 import type { PiDialogRequest } from "./lib/protocol";
 import { reportPiTabSession } from "./lib/sessions";
+import { piTextStyle } from "./lib/textStyle";
 import { type PiSessionView, usePiSession } from "./lib/usePiSession";
 import {
   newAlerts,
@@ -22,6 +24,7 @@ import { PiConversationView } from "./PiConversationView";
 import { PiDialog } from "./PiDialog";
 import { PiExtensionScreen } from "./PiExtensionScreen";
 import { PiGitContext } from "./PiGitContext";
+import { PiModelMenus } from "./PiModelMenus";
 import { PiPromptBox } from "./PiPromptBox";
 import { PiStartupRecap } from "./PiStartupRecap";
 
@@ -168,7 +171,9 @@ export function PiPaneView({
   onOpenInTerminal,
   onOpenWorktree,
 }: ViewProps) {
-  const { model, thinkingLevel, dialogs, stats } = conversation;
+  const fontSize = usePreferencesStore((s) => s.piFontSize);
+  const fontWeight = usePreferencesStore((s) => s.piFontWeight);
+  const { model, dialogs, stats } = conversation;
   const usage = stats ? usageParts(stats) : [];
   const dialog: PiDialogRequest | undefined = dialogs[0];
   const widgets = Object.entries(conversation.widgets);
@@ -181,8 +186,9 @@ export function PiPaneView({
         "flex h-full w-full flex-col overflow-hidden bg-background",
         !visible && "pointer-events-none",
       )}
+      style={piTextStyle(fontSize, fontWeight)}
     >
-      <header className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-1.5 text-[11px] text-muted-foreground">
+      <header className="flex shrink-0 items-center gap-3 border-b border-border/60 px-4 py-1.5 text-xs text-muted-foreground">
         <HugeiconsIcon icon={PiLogoIcon} size={12} className="shrink-0" />
         <PiGitContext
           cwd={cwd}
@@ -192,10 +198,6 @@ export function PiPaneView({
           onOpenWorktree={onOpenWorktree}
         />
         <span className="shrink-0">{profile ?? "pi"}</span>
-        {model && <span className="truncate">{model}</span>}
-        {thinkingLevel && (
-          <span className="shrink-0">Thinking: {thinkingLevel}</span>
-        )}
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
         <PiConversationView
@@ -239,8 +241,8 @@ export function PiPaneView({
         onStop={onStop}
       />
       <Widgets widgets={widgets} placement="belowEditor" />
-      {(usage.length > 0 || statusTexts.length > 0) && (
-        <footer className="flex shrink-0 flex-wrap gap-x-3 px-4 pb-2 text-[11px] text-muted-foreground">
+      {(model || usage.length > 0 || statusTexts.length > 0) && (
+        <footer className="flex shrink-0 flex-wrap items-center gap-x-3 px-4 pb-2 text-xs text-muted-foreground">
           {usage.map(({ label, text, level }) => (
             <span
               key={label}
@@ -263,6 +265,7 @@ export function PiPaneView({
               ))}
             </span>
           ))}
+          <PiModelMenus conversation={conversation} onRequest={onRequest} />
         </footer>
       )}
     </div>
