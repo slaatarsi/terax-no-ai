@@ -11,6 +11,22 @@ export function branchLabel(repo: Repo): string {
   return repo.isDetached ? "Detached HEAD" : repo.branch;
 }
 
+/** The name of the project, and the subfolder of it that holds `cwd`. */
+export function projectLabel(
+  cwd: string,
+  repo: Pick<GitRepoInfo, "repoRoot"> | null,
+): { name: string; subfolder: string } {
+  const path = normalizePath(cwd);
+  const root = normalizePath(repo?.repoRoot ?? cwd);
+  // Git resolves links, so the root may lie on another path than `cwd`.
+  const inside = pathKey(path).startsWith(`${pathKey(root)}/`);
+  const project = inside ? root : path;
+  return {
+    name: project.slice(project.lastIndexOf("/") + 1) || cwd,
+    subfolder: inside ? path.slice(root.length + 1) : "",
+  };
+}
+
 function pathKey(path: string): string {
   const normalized = normalizePath(path);
   const windowsPath = /^([a-z]:|\/\/)/i.test(normalized);

@@ -33,3 +33,37 @@ export function insertAtSelection(
     cursor: before.length + inserted.length,
   };
 }
+
+/** Next place of the whole path; one that was edited into another path is not it. */
+function pathIndex(draft: string, path: string, from: number): number {
+  let at = draft.indexOf(path, from);
+  while (at !== -1) {
+    const end = at + path.length;
+    if (
+      !/[\w/\\~.]/.test(draft.charAt(at - 1)) &&
+      !/^(?:[\w/\\~]|[.-]\w)/.test(draft.slice(end, end + 2))
+    ) {
+      return at;
+    }
+    at = draft.indexOf(path, at + 1);
+  }
+  return -1;
+}
+
+export function hasImagePath(draft: string, path: string): boolean {
+  return pathIndex(draft, path, 0) !== -1;
+}
+
+/** Every occurrence goes, each with the space that would be left double. */
+export function removeImagePath(draft: string, path: string): string {
+  let kept = "";
+  let from = 0;
+  let at = pathIndex(draft, path, 0);
+  while (at !== -1) {
+    kept += draft.slice(from, at);
+    from = at + path.length;
+    if (draft[from] === " " && !/\S$/.test(kept)) from++;
+    at = pathIndex(draft, path, from);
+  }
+  return kept + draft.slice(from);
+}

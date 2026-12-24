@@ -89,13 +89,40 @@ it("links the changed files once the work is over", () => {
   expect(render(edits, { active: true })).not.toContain("Changed files");
 });
 
+it("shows failures below the closed line", () => {
+  const fails = [1, 2, 3, 4, 5].map((n) =>
+    step(
+      `${n}`,
+      "bash",
+      { command: `cmd ${n}` },
+      {
+        isError: true,
+        result: { content: [{ type: "text", text: `first ${n}\nlast ${n}` }] },
+      },
+    ),
+  );
+  const html = render(fails, {});
+  expect(html).toContain('aria-label="Failed"');
+  expect(html).toContain('aria-expanded="false"');
+  expect(html).toContain(">last 3<");
+  expect(html).not.toContain(">last 4<");
+  expect(html).not.toContain("first 1");
+  expect(html).toContain("+2 more");
+  expect(html).toContain(">5ms<");
+  const running = render(fails, { active: true });
+  expect(running).toContain('aria-label="Running"');
+  expect(running).not.toContain("Failed calls");
+});
+
 it("counts failed calls on the closed line", () => {
   const html = render(
     [edits[0], step("1", "bash", { command: "x" }, { isError: true })],
     {},
   );
   expect(html).toContain("1 failed");
-  expect(html).not.toContain("output of bash");
+  expect(html).toContain('aria-label="Failed calls"');
+  expect(html).toContain("output of bash");
+  expect(html).not.toContain('aria-label="Error"');
 });
 
 it("opens the row of a failed call only", () => {

@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import {
   ArrowDown01Icon,
   ArrowDown02Icon,
@@ -17,11 +18,24 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import type { PiConversation, PiUserItem } from "./lib/conversation";
-import { followOutput, isAtEnd, promptTarget } from "./lib/scroll";
+import {
+  modelNames,
+  type PiConversation,
+  type PiUserItem,
+} from "./lib/conversation";
+import {
+  followOutput,
+  hasNewActivity,
+  isAtEnd,
+  promptTarget,
+} from "./lib/scroll";
 import { type PiSequenceRun, stepPrompt } from "./lib/sequence";
 import { followsOutput, groupPromptBlocks } from "./lib/view";
-import { PromptBlock } from "./PiMessage";
+import {
+  CONVERSATION_COLUMN,
+  PiModelNamesContext,
+  PromptBlock,
+} from "./PiMessage";
 import { PiSequenceControls } from "./PiSequenceActions";
 import { PiSequenceBar } from "./PiSequenceBar";
 import { PiStepJumpContext } from "./PiSequenceCard";
@@ -85,21 +99,37 @@ export function PiConversationView({
   children,
 }: Props) {
   const { items, tools, steering, followUp, status } = conversation;
+  const { model, modelOptions } = conversation;
+  // A context, so that a new name draws the identity lines and not the blocks.
+  const names = useMemo(
+    () => modelNames({ model, modelOptions }),
+    [model, modelOptions],
+  );
   const blocks = useMemo(() => groupPromptBlocks(items, tools), [items, tools]);
-  const queued = [...steering, ...followUp];
+  const queued = [
+    ...steering.map((text) => ({ kind: "Steering", text })),
+    ...followUp.map((text) => ({ kind: "Follow-up", text })),
+  ];
   const run = newestRun(items);
 
   const scrollerRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const lastTopRef = useRef(0);
   const followingRef = useRef(true);
-  const [following, setFollowing] = useState(true);
+  const itemsRef = useRef(items);
+  /** What was there when the user left the end; null while the view follows. */
+  const [leftItems, setLeftItems] = useState<PiConversation["items"] | null>(
+    null,
+  );
+  const following = leftItems === null;
+  const newActivity = leftItems !== null && hasNewActivity(leftItems, items);
   const [hasPrevious, setHasPrevious] = useState(false);
   const [hasNext, setHasNext] = useState(false);
 
   const follow = useCallback((next: boolean) => {
     followingRef.current = next;
-    setFollowing(next);
+    const drawn = itemsRef.current;
+    setLeftItems((left) => (next ? null : (left ?? drawn)));
     const scroller = scrollerRef.current;
     const content = contentRef.current;
     if (next || !scroller || !content) return;
@@ -138,19 +168,24 @@ export function PiConversationView({
     setToggled((all) => ({ ...all, [id]: open }));
   }, []);
 
+  useLayoutEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
+
   // Sizes, not renders: code blocks and window resizes change the height too.
   useEffect(() => {
     const scroller = scrollerRef.current;
     const content = contentRef.current;
     if (!scroller || !content) return;
-    const observer = new ResizeObserver(() => {
+    const observer = new ResizeObserver((entries) => {
       if (!followingRef.current) {
         follow(isAtEnd(scroller));
         return;
       }
-      const newest = content.querySelector(
-        ":scope > article:last-of-type > :last-child",
-      );
+      // Only output can outgrow the view, not a line that appears below it.
+      const newest =
+        entries.some(({ target }) => target === content) &&
+        content.querySelector(":scope > article:last-of-type > :last-child");
       const output = followOutput(
         scroller,
         newest ? scrollOffset(scroller, newest) : 0,
@@ -250,32 +285,35 @@ export function PiConversationView({
           onKeyDown={onKeyDown}
         >
           <div ref={contentRef}>
-            <PiStepJumpContext value={stepJump}>
-              {blocks.map((block, index) => (
-                <PromptBlock
-                  key={block.id}
-                  block={block}
-                  live={status === "running" && index === blocks.length - 1}
-                  latest={block.id === latestId}
-                  open={toggled[block.id] ?? block.id === latestId}
-                  onToggle={toggleBlock}
-                  onOpenInTerminal={onOpenInTerminal}
-                />
-              ))}
-            </PiStepJumpContext>
+            <PiModelNamesContext value={names}>
+              <PiStepJumpContext value={stepJump}>
+                {blocks.map((block, index) => (
+                  <PromptBlock
+                    key={block.id}
+                    block={block}
+                    live={status === "running" && index === blocks.length - 1}
+                    open={toggled[block.id] ?? block.id === latestId}
+                    onToggle={toggleBlock}
+                    onOpenInTerminal={onOpenInTerminal}
+                  />
+                ))}
+              </PiStepJumpContext>
+            </PiModelNamesContext>
             {queued.length > 0 && (
               <ul
                 aria-label="Queued prompts"
-                className="mx-auto w-full max-w-[calc(var(--text-sm)*46)] px-4 py-3 select-text"
+                className={cn(CONVERSATION_COLUMN, "py-3 select-text")}
               >
-                {queued.map((text, index) => (
+                {queued.map(({ kind, text }, index) => (
                   <li
                     // biome-ignore lint/suspicious/noArrayIndexKey: queued texts have no ID and can repeat.
                     key={index}
                     className="flex items-start gap-2 text-sm text-muted-foreground"
                   >
-                    <span className="shrink-0 text-xs leading-5">Queued</span>
-                    <p className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                    <span className="min-w-[5em] shrink-0 text-xs leading-5">
+                      {kind}
+                    </span>
+                    <p className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
                       {text}
                     </p>
                   </li>
@@ -286,10 +324,11 @@ export function PiConversationView({
           </div>
         </section>
         {!following && (
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-4xl border border-border bg-popover p-1">
+          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-md border border-border bg-popover p-1">
             <Button
               size="icon-xs"
-              variant="secondary"
+              variant="ghost"
+              className="rounded-sm"
               aria-label="Previous prompt"
               title="Previous prompt"
               disabled={!hasPrevious}
@@ -299,7 +338,8 @@ export function PiConversationView({
             </Button>
             <Button
               size="icon-xs"
-              variant="secondary"
+              variant="ghost"
+              className="rounded-sm"
               aria-label="Next prompt"
               title="Next prompt"
               disabled={!hasNext}
@@ -307,9 +347,21 @@ export function PiConversationView({
             >
               <HugeiconsIcon icon={ArrowDown01Icon} />
             </Button>
-            <Button size="xs" variant="secondary" onClick={jumpToLatest}>
-              <HugeiconsIcon icon={ArrowDown02Icon} />
-              Jump to latest
+            <Button
+              size="xs"
+              variant="ghost"
+              className="rounded-sm"
+              onClick={jumpToLatest}
+            >
+              {newActivity ? (
+                <span
+                  aria-hidden
+                  className="mx-0.5 size-1.5 rounded-full bg-primary"
+                />
+              ) : (
+                <HugeiconsIcon icon={ArrowDown02Icon} />
+              )}
+              {newActivity ? "New activity" : "Jump to latest"}
             </Button>
           </div>
         )}

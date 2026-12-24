@@ -66,8 +66,8 @@ const STATES: Record<
   },
   done: {
     word: "Done",
-    bar: "bg-emerald-600 dark:bg-emerald-400",
-    color: "text-emerald-600 dark:text-emerald-400",
+    bar: "bg-(--terminal-ansi-green)",
+    color: "text-success",
     icon: Tick02Icon,
   },
   failed: {
@@ -78,8 +78,8 @@ const STATES: Record<
   },
   stopped: {
     word: "Stopped",
-    bar: "bg-amber-600 dark:bg-amber-400",
-    color: "text-amber-600 dark:text-amber-400",
+    bar: "bg-(--terminal-ansi-yellow)",
+    color: "text-warning",
     icon: StopIcon,
   },
   skipped: {

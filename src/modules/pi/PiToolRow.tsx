@@ -7,8 +7,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import {
   ArrowRight01Icon,
-  Cancel01Icon,
-  Tick02Icon,
+  CancelCircleIcon,
+  CheckmarkCircle02Icon,
+  CircleDashedIcon,
+  MinusSignCircleIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useContext, useMemo, useState } from "react";
@@ -16,19 +18,60 @@ import type { PiToolRun } from "./lib/conversation";
 import { PiOpenFileContext } from "./lib/openFile";
 import {
   diffLineKind,
+  formatDuration,
   type PiDiffLineKind,
   type PiToolSection,
   resultImages,
   toolDetails,
+  toolOperation,
   toolPath,
+  toolTexts,
 } from "./lib/toolDetails";
 import { type PiToolState, summarizeToolArgs, toolState } from "./lib/view";
+import { PiCopyButton } from "./PiCopyButton";
 
-const TOOL_LABEL: Record<PiToolState, string> = {
-  running: "Running",
-  done: "Done",
-  failed: "Failed",
-};
+const STATES = {
+  pending: {
+    label: "Pending",
+    icon: CircleDashedIcon,
+    className: "text-pi-muted",
+  },
+  running: { label: "Running", icon: null, className: "text-primary" },
+  done: {
+    label: "Done",
+    icon: CheckmarkCircle02Icon,
+    className: "text-success",
+  },
+  failed: {
+    label: "Failed",
+    icon: CancelCircleIcon,
+    className: "text-destructive",
+  },
+  "no-result": {
+    label: "No result",
+    icon: MinusSignCircleIcon,
+    className: "text-pi-muted",
+  },
+} satisfies Record<PiToolState, unknown>;
+
+export function PiToolStateIcon({ state }: { state: PiToolState }) {
+  const { label, icon, className } = STATES[state];
+  return icon ? (
+    <HugeiconsIcon
+      icon={icon}
+      size={14}
+      role="img"
+      aria-label={label}
+      className={cn("shrink-0", className)}
+    />
+  ) : (
+    <Spinner
+      role="img"
+      aria-label={label}
+      className={cn("size-3.5 shrink-0", className)}
+    />
+  );
+}
 
 type Props = {
   name: string;
@@ -51,6 +94,8 @@ export const PiToolRow = memo(function PiToolRow({
   const state = toolState(run, pending);
   const path = toolPath(name, args);
   const summary = summarizeToolArgs(args);
+  const { label, className } = STATES[state];
+  const durationMs = run?.durationMs ?? null;
   return (
     <Collapsible
       open={toggled ?? (open || state === "failed")}
@@ -58,32 +103,25 @@ export const PiToolRow = memo(function PiToolRow({
       className="min-w-0 font-mono text-xs"
     >
       <div className="flex min-w-0 items-center gap-2">
-        <CollapsibleTrigger className="group flex min-w-0 items-center gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50">
+        <CollapsibleTrigger
+          className={cn(
+            "group flex items-center gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+            // A long path gives way before the operation does.
+            path === null ? "min-w-0" : "shrink-0",
+          )}
+        >
           <HugeiconsIcon
             icon={ArrowRight01Icon}
             size={12}
-            className="shrink-0 text-muted-foreground group-data-[state=open]:rotate-90"
+            className="shrink-0 text-pi-muted group-data-[state=open]:rotate-90"
           />
-          {state === "running" ? (
-            <Spinner
-              className="size-3 shrink-0"
-              aria-label={TOOL_LABEL.running}
-            />
-          ) : (
-            <HugeiconsIcon
-              icon={state === "done" ? Tick02Icon : Cancel01Icon}
-              size={12}
-              role="img"
-              aria-label={TOOL_LABEL[state]}
-              className={cn(
-                "shrink-0",
-                state === "done" ? "text-muted-foreground" : "text-destructive",
-              )}
-            />
-          )}
-          <span className="shrink-0">{name}</span>
+          <PiToolStateIcon state={state} />
+          <span className="truncate" title={name}>
+            {toolOperation(name)}
+          </span>
           {path === null && (
-            <span className="truncate text-muted-foreground" title={summary}>
+            // Takes what the name of the tool leaves.
+            <span className="flex-1 truncate text-pi-muted" title={summary}>
               {summary}
             </span>
           )}
@@ -92,20 +130,28 @@ export const PiToolRow = memo(function PiToolRow({
           <button
             type="button"
             title={`Open ${path}`}
-            className="min-w-0 truncate rounded text-muted-foreground outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="min-w-0 truncate rounded text-pi-muted outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50"
             onClick={() => openFile(path)}
           >
             {path}
           </button>
         )}
+        <span className="ml-auto flex shrink-0 gap-2 empty:hidden">
+          {(state === "failed" || state === "no-result") && (
+            // The icon already says it to a screen reader.
+            <span aria-hidden className={className}>
+              {label}
+            </span>
+          )}
+          {durationMs !== null && (
+            <span className="text-pi-muted tabular-nums">
+              {formatDuration(durationMs)}
+            </span>
+          )}
+        </span>
       </div>
-      <CollapsibleContent className="mt-1 ml-1.5 flex flex-col gap-2 border-l border-border/60 pl-3">
-        <ToolDetails
-          name={name}
-          args={args}
-          run={run}
-          running={state === "running"}
-        />
+      <CollapsibleContent className="mt-1 ml-1.5 flex flex-col gap-2 border-l border-border/60 pl-3 animate-in fade-in duration-(--dur-fast)">
+        <ToolDetails name={name} args={args} run={run} state={state} />
       </CollapsibleContent>
       <PiToolImages name={name} args={args} run={run} />
     </Collapsible>
@@ -126,7 +172,7 @@ export const PiToolImages = memo(function PiToolImages({
         src={`data:${mimeType};base64,${data}`}
         alt={toolPath(name, args) ?? `Result of ${name}`}
         decoding="async"
-        className="mt-1.5 ml-[18px] block max-h-80 max-w-[min(32rem,calc(100%-18px))] rounded border border-border/60"
+        className="mt-1.5 ml-[22px] block max-h-80 max-w-[min(32rem,calc(100%-22px))] rounded border border-border/60"
       />
     ),
   );
@@ -136,45 +182,64 @@ function ToolDetails({
   name,
   args,
   run,
-  running,
-}: Pick<Props, "name" | "args" | "run"> & { running: boolean }) {
+  state,
+}: Pick<Props, "name" | "args" | "run"> & { state: PiToolState }) {
   const { input, output } = useMemo(
     () => toolDetails(name, args, run),
     [name, args, run],
   );
   return (
     <>
-      {input && <Section section={input} />}
-      {output ? (
-        <Section section={output} fromEnd={name === "bash"} />
-      ) : (
-        !running &&
+      {input && (
+        <Section
+          section={input}
+          fullText={() => toolTexts(name, args, run).input}
+        />
+      )}
+      {output && (
+        <Section
+          section={output}
+          fullText={() => toolTexts(name, args, run).output}
+          fromEnd={name === "bash"}
+        />
+      )}
+      {!output &&
+        (state === "done" || state === "failed") &&
         resultImages(run?.result).length === 0 && (
-          <p className="text-muted-foreground">No output</p>
-        )
+          <p className="text-pi-muted">No output</p>
+        )}
+      {state === "no-result" && (
+        <p className="text-pi-muted">Pi reported no result for this call.</p>
       )}
     </>
   );
 }
 
 const DIFF_CLASS: Record<PiDiffLineKind, string> = {
-  added: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+  added: "bg-success/10 text-success",
   removed: "bg-destructive/10 text-destructive",
-  context: "text-muted-foreground",
+  context: "text-pi-muted",
 };
 
 function Section({
   section: { label, text, note },
+  fullText,
   fromEnd = false,
 }: {
   section: PiToolSection;
+  /** The text without the cut. */
+  fullText: () => string;
   fromEnd?: boolean;
 }) {
   return (
-    <section aria-label={label}>
+    <section aria-label={label} className="group/copy">
+      <div className="flex items-center justify-between text-pi-muted">
+        {label}
+        <PiCopyButton text={fullText} label={`Copy ${label.toLowerCase()}`} />
+      </div>
       <div
         className={cn(
-          "flex max-h-96 overflow-auto rounded bg-foreground/[0.04] px-2 py-1.5",
+          "flex max-h-96 overflow-auto rounded-md bg-pi-inset px-2 py-1.5",
           // A reversed column starts at its end and stays there as it grows.
           fromEnd ? "flex-col-reverse" : "flex-col",
         )}
@@ -193,7 +258,7 @@ function Section({
             : text}
         </pre>
       </div>
-      {note && <p className="mt-1 text-muted-foreground">{note}</p>}
+      {note && <p className="mt-1 text-pi-muted">{note}</p>}
     </section>
   );
 }

@@ -7,15 +7,19 @@ import {
 } from "./conversation";
 import { initialSession, reduceSession } from "./usePiSession";
 import {
+  contextFigures,
   followsOutput,
   groupPromptBlocks,
+  highQuotas,
   newAlerts,
   type PiRequest,
   promptCommand,
   promptKeyAction,
+  promptPlaceholder,
   restoreDraft,
   resumableSessionId,
   samePromptBlock,
+  sessionState,
   statusParts,
   stopRun,
   suggestionKeyAction,
@@ -83,6 +87,7 @@ it.each([
   ["raw", "raw"],
   [{ timeout: 5, command: "ls\n  -la" }, "ls -la"],
   [{ content: "body", path: "src/a.ts" }, "src/a.ts"],
+  [{ path: "src", pattern: "TODO" }, "TODO"],
   [{ count: 2, label: "custom" }, "custom"],
   [{ count: 2 }, '{"count":2}'],
 ])("summarizes tool arguments %j", (args, expected) => {
@@ -96,8 +101,8 @@ it("bounds a long summary", () => {
 });
 
 it("derives the tool state", () => {
-  expect(toolState(undefined, true)).toBe("running");
-  expect(toolState(undefined, false)).toBe("failed");
+  expect(toolState(undefined, true)).toBe("pending");
+  expect(toolState(undefined, false)).toBe("no-result");
   expect(toolState(run("t", { running: true }), true)).toBe("running");
   expect(toolState(run("t"), true)).toBe("done");
   expect(toolState(run("t", { isError: true }), true)).toBe("failed");
@@ -117,6 +122,23 @@ it("sends when idle, steers when running, and otherwise keeps the text", () => {
   expect(promptCommand("hi", "starting")).toBeNull();
   expect(promptCommand("hi", "exited")).toBeNull();
 });
+
+it.each([
+  ["idle", false, false, "Ask Pi"],
+  ["running", false, false, "Steer the current run"],
+  ["starting", false, false, "Starting Pi"],
+  ["starting", true, false, "Pi could not start"],
+  ["exited", false, false, "Pi has exited"],
+  ["idle", false, true, "Pi is waiting for your answer above"],
+  ["running", false, true, "Pi is waiting for your answer above"],
+  ["starting", false, true, "Pi is waiting for your answer above"],
+  ["exited", false, true, "Pi has exited"],
+] as const)(
+  "names the prompt box for %s, start failed %s, question %s",
+  (status, startFailed, question, text) => {
+    expect(promptPlaceholder(status, startFailed, question)).toBe(text);
+  },
+);
 
 it("maps prompt box keys to send and stop", () => {
   const key = (name: string, patch = {}) => ({
@@ -256,4 +278,47 @@ it("grades each account limit and leaves other status texts whole", () => {
     { text: "92%", level: "critical" },
   ]);
   expect(statusParts("other", "95% left")).toEqual([{ text: "95% left" }]);
+});
+
+it("picks the account limits from 70 percent on", () => {
+  const key = "0-claude-max";
+  expect(highQuotas(key, "5h 71% · wk 24% · opus 92%")).toBe(
+    "5h 71% · opus 92%",
+  );
+  expect(highQuotas(key, "5h 18% · wk 24%")).toBe("");
+  expect(highQuotas("other", "95% left")).toBe("");
+});
+
+it("gives no context figure that Pi did not report", () => {
+  const stats = {
+    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    cost: 0,
+  };
+  expect(contextFigures(stats)).toBeNull();
+  const contextUsage = { tokens: null, contextWindow: 200_000, percent: null };
+  expect(contextFigures({ ...stats, contextUsage })).toEqual({
+    percent: null,
+    level: undefined,
+    label: "Context used: Unknown until the next reply",
+    parts: [
+      { label: "Used", text: "Unknown until the next reply" },
+      { label: "Capacity", text: "200,000" },
+    ],
+  });
+});
+
+it("puts a question before the work, and an exit before both", () => {
+  const dialogs: PiConversation["dialogs"] = [
+    { type: "extension_ui_request", id: "a", method: "input", title: "Name" },
+  ];
+  expect(sessionState({ status: "running", dialogs }, false, true)).toBe(
+    "Needs an answer",
+  );
+  expect(sessionState({ status: "exited", dialogs }, false, false)).toBe(
+    "Exited",
+  );
+  // A compaction runs while Pi is idle.
+  expect(sessionState({ status: "idle", dialogs: [] }, false, true)).toBe(
+    "Working",
+  );
 });

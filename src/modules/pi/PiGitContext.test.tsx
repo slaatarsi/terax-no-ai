@@ -10,7 +10,10 @@ vi.mock("./lib/gitContext", async (importOriginal) => ({
   useGitContext: vi.fn(),
 }));
 
-function render(repo: Partial<GitRepoInfo> | null) {
+function render(
+  repo: Partial<GitRepoInfo> | null,
+  cwd = "/home/me/work/project",
+) {
   vi.mocked(useGitContext).mockReturnValue(
     repo && {
       repoRoot: "/home/me/work/project",
@@ -20,21 +23,20 @@ function render(repo: Partial<GitRepoInfo> | null) {
       ...repo,
     },
   );
-  return renderToString(
+  const html = renderToString(
     <PiGitContext
-      cwd="/home/me/work/project"
+      cwd={cwd}
       home="/home/me"
       visible
       status="idle"
       onOpenWorktree={vi.fn()}
     />,
   );
+  return html.replace(/<!-- -->/g, "");
 }
 
-it("shows the directory, the branch and the worktree button", () => {
+it("shows the project, the branch and the worktree button", () => {
   const html = render({ branch: "feat/header" });
-  expect(html).toContain('title="/home/me/work/project"');
-  expect(html).toContain(">~/work/<");
   expect(html).toContain(">project<");
   expect(html).toContain(">feat/header<");
   expect(html).toContain('aria-label="Worktrees"');
@@ -49,6 +51,11 @@ it("names a detached HEAD", () => {
 it("shows only the directory outside a repository", () => {
   const html = render(null);
   expect(html).toContain(">project<");
-  expect(html).not.toContain("<svg");
+  expect(html.match(/<svg/g)).toHaveLength(1);
   expect(html).not.toContain("Worktrees");
+});
+
+it("shows the subfolder of the repository after its name", () => {
+  const html = render({}, "/home/me/work/project/src/app");
+  expect(html).toContain(">project</span>/src/app<");
 });

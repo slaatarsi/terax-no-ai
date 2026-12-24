@@ -18,7 +18,7 @@ export function PiStartupRecap({ startup, commands, notices }: Props) {
       aria-label="Pi startup"
       className={cn(
         CONVERSATION_COLUMN,
-        "flex flex-col gap-3 px-4 pt-3 text-sm text-foreground/85 select-text",
+        "flex flex-col gap-3 pt-3 text-sm text-foreground/85 select-text",
       )}
     >
       <p className="flex items-center gap-2 font-semibold text-foreground">

@@ -5,7 +5,7 @@ import type {
   PiSequenceItem,
   PiToolRun,
 } from "./conversation";
-import { toolPath } from "./toolDetails";
+import { toolOperation, toolPath, toolTexts } from "./toolDetails";
 import { type PiPromptBlock, summarizeToolArgs, toolState } from "./view";
 
 /** The "Show all work" setting: every step in the conversation, details open. */
@@ -103,7 +103,11 @@ export type PiActivitySummary = {
   failed: number;
   /** Distinct paths, in the order Pi first changed them. */
   changedFiles: string[];
+  /** Of all calls together; null while Pi works or if a call has none. */
+  durationMs: number | null;
 };
+
+const SEARCH_TOOLS = new Set(["grep", "find", "ls"]);
 
 export function summarizeActivity({
   steps,
@@ -115,17 +119,27 @@ export function summarizeActivity({
   let tools = 0;
   let failed = 0;
   let commands = 0;
+  let searches = 0;
   let others = 0;
+  let withoutResult = 0;
+  let durationMs: number | null = 0;
+  const names = new Set<string>();
   for (const step of steps) {
     if (step.type === "thinking") continue;
     tools++;
+    names.add(step.name);
+    const duration = step.run?.durationMs ?? null;
+    durationMs =
+      durationMs === null || duration === null ? null : durationMs + duration;
     const state = toolState(step.run, step.pending);
-    if (state === "running") current ??= step;
+    if (state === "running" || state === "pending") current ??= step;
     if (state === "failed") failed++;
     const path = toolPath(step.name, step.args);
-    if (path !== null) {
+    if (state === "no-result") withoutResult++;
+    else if (path !== null) {
       if (state === "done") (step.name === "read" ? read : changed).add(path);
     } else if (step.name === "bash") commands++;
+    else if (SEARCH_TOOLS.has(step.name)) searches++;
     else others++;
   }
 
@@ -139,28 +153,67 @@ export function summarizeActivity({
   ) {
     label = stepLabel(lastStep, active);
   } else {
+    const sameTool = names.size === 1;
+    const unnamed = withoutResult + (sameTool ? 0 : others);
     const counts = [
       read.size && `read ${count(read.size, "file")}`,
       changed.size && `changed ${count(changed.size, "file")}`,
       commands && `ran ${count(commands, "command")}`,
-      others && count(others, "other call"),
+      searches && `searched ${count(searches, "time")}`,
+      sameTool && others && `ran ${count(others, `${[...names][0]} call`)}`,
+      unnamed < tools && unnamed && count(unnamed, "other call"),
     ].filter(Boolean);
-    // Nothing left to count when every read or change failed.
+    // Nothing left to count when, for example, every read or change failed.
     const text = counts.join(", ") || count(tools, "call");
     label = text[0].toUpperCase() + text.slice(1);
   }
+  const running = active || current !== undefined;
   return {
     label,
-    running: active || current !== undefined,
+    running,
     failed,
     changedFiles: [...changed],
+    durationMs: running || tools === 0 ? null : durationMs,
   };
+}
+
+const MAX_FAILURES = 3;
+
+export type PiFailedCall = {
+  id: string;
+  operation: string;
+  target: string;
+  /** The last line of the error that is not empty. */
+  error: string;
+};
+
+/** The first failed calls, to read below a closed group. */
+export function failedCalls(steps: PiActivityStep[]): PiFailedCall[] {
+  return steps
+    .filter(
+      (step): step is PiToolStep =>
+        step.type === "tool" && toolState(step.run, step.pending) === "failed",
+    )
+    .slice(0, MAX_FAILURES)
+    .map(({ id, name, args, run }) => ({
+      id,
+      operation: toolOperation(name),
+      target: toolTarget(name, args),
+      // The output has no blank lines at its end.
+      error: summarizeToolArgs(
+        toolTexts(name, args, run).output.split("\n").pop(),
+      ),
+    }));
+}
+
+export function toolTarget(name: string, args: unknown): string {
+  return toolPath(name, args) ?? summarizeToolArgs(args);
 }
 
 function stepLabel(step: PiActivityStep, active: boolean): string {
   if (step.type === "thinking") return active ? "Thinking" : "Thought";
   const { name, args } = step;
-  return `${name} ${toolPath(name, args) ?? summarizeToolArgs(args)}`.trim();
+  return `${toolOperation(name)} ${toolTarget(name, args)}`.trim();
 }
 
 function count(n: number, noun: string): string {

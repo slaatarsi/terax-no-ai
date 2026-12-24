@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import {
   blockSegments,
+  failedCalls,
   type PiActivitySegment,
   summarizeActivity,
 } from "./activity";
@@ -122,7 +123,7 @@ it("streams only the last part and marks only the last group active", () => {
   });
 });
 
-it("counts distinct files, commands and other calls", () => {
+it("counts distinct files, commands and searches", () => {
   const { label, changedFiles, running } = summary([
     thinking("plan"),
     file("read", "a"),
@@ -136,7 +137,7 @@ it("counts distinct files, commands and other calls", () => {
     call({ name: "grep" }),
   ]);
   expect(label).toBe(
-    "Read 2 files, changed 2 files, ran 1 command, 2 other calls",
+    "Read 2 files, changed 2 files, ran 1 command, searched 2 times",
   );
   expect(changedFiles).toEqual(["z", "c"]);
   expect(running).toBe(false);
@@ -147,7 +148,7 @@ it("uses singulars and capitalizes the first word", () => {
     "Changed 1 file, ran 1 command",
   );
   expect(summary([file("read", "a"), call({ name: "grep" })]).label).toBe(
-    "Read 1 file, 1 other call",
+    "Read 1 file, searched 1 time",
   );
 });
 
@@ -166,9 +167,9 @@ it("reports failed calls apart from the files", () => {
 });
 
 it("names a single step", () => {
-  expect(summary([file("read", "src/a.ts")]).label).toBe("read src/a.ts");
-  expect(summary([bash("ls  -la")]).label).toBe("bash ls -la");
-  expect(summary([call({ name: "read", args: null })]).label).toBe("read");
+  expect(summary([file("read", "src/a.ts")]).label).toBe("Read src/a.ts");
+  expect(summary([bash("ls  -la")]).label).toBe("Run ls -la");
+  expect(summary([call({ name: "read", args: null })]).label).toBe("Read");
   expect(summary([thinking("a"), thinking("b")]).label).toBe("Thought");
 });
 
@@ -176,12 +177,84 @@ it("names the current step while Pi works", () => {
   const done = file("read", "a");
   expect(
     summary([done, bash("one", { running: true }), bash("two", null)], true),
-  ).toMatchObject({ label: "bash one", running: true, failed: 0 });
-  expect(summary([done, bash("ls", null)], true).label).toBe("bash ls");
+  ).toMatchObject({ label: "Run one", running: true, failed: 0 });
+  expect(summary([done, bash("ls", null)], true).label).toBe("Run ls");
   expect(summary([done, thinking("next")], true).label).toBe("Thinking");
   expect(summary([thinking("plan")], true).label).toBe("Thinking");
   expect(summary([done, bash("ls")], true)).toMatchObject({
     label: "Read 1 file, ran 1 command",
     running: true,
   });
+});
+
+it("does not count a call without a result as failed or as run", () => {
+  expect(summary([file("read", "a"), bash("ls", null)])).toMatchObject({
+    label: "Read 1 file, 1 other call",
+    running: false,
+    failed: 0,
+  });
+});
+
+it("names the tool when all calls use the same one", () => {
+  const other = (name: string, run?: Call["run"]) => call({ name, run });
+  expect(
+    summary([thinking("a"), other("web_search"), other("web_search")]).label,
+  ).toBe("Ran 2 web_search calls");
+  expect(summary([other("grep"), other("find"), other("ls")]).label).toBe(
+    "Searched 3 times",
+  );
+  expect(summary([other("web_search"), other("fetch")]).label).toBe("2 calls");
+  expect(
+    summary([bash("ls"), other("web_search"), other("web_search")]).label,
+  ).toBe("Ran 1 command, 2 other calls");
+});
+
+it("accounts for calls that never ran", () => {
+  const { label } = summary([
+    file("read", "a"),
+    file("read", "b", null),
+    call({ name: "grep", run: null }),
+  ]);
+  expect(label).toBe("Read 1 file, 2 other calls");
+  expect(summary([bash("a", null), bash("b", null)]).label).toBe("2 calls");
+});
+
+it("counts failed commands and searches as run", () => {
+  const run = { isError: true };
+  expect(
+    summary([bash("a"), bash("b", run), call({ name: "grep", run })]),
+  ).toMatchObject({ label: "Ran 2 commands, searched 1 time", failed: 2 });
+});
+
+it("adds up the durations only when every call has one", () => {
+  const ms = (durationMs: number | null) => bash("ls", { durationMs });
+  expect(summary([thinking("a"), ms(200), ms(300)]).durationMs).toBe(500);
+  expect(summary([ms(200), ms(null)]).durationMs).toBeNull();
+  expect(summary([ms(200), bash("ls", null)]).durationMs).toBeNull();
+  expect(summary([ms(200)], true).durationMs).toBeNull();
+  expect(summary([thinking("a")]).durationMs).toBeNull();
+});
+
+it("lists the first three failures with the last line of their error", () => {
+  const fail = (value: string): Call["run"] => ({
+    isError: true,
+    result: { content: [{ type: "text", text: value }] },
+  });
+  const [group] = segments([
+    turn(1, [
+      thinking("plan"),
+      bash("ls"),
+      bash("pnpm build", fail("first\n\u001b[31mexit  2\u001b[0m\n \n")),
+      file("read", "a.ts", fail("x".repeat(5000))),
+      call({ name: "web_search", run: { isError: true } }),
+      bash("four", fail("four")),
+    ]),
+  ]);
+  const failures = failedCalls((group as PiActivitySegment).steps);
+  expect(failures).toMatchObject([
+    { operation: "Run", target: "pnpm build", error: "exit 2" },
+    { operation: "Read", target: "a.ts" },
+    { operation: "web_search", target: "", error: "" },
+  ]);
+  expect(failures[1].error.length).toBeLessThan(200);
 });

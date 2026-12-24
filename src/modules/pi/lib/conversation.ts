@@ -1,6 +1,7 @@
 import { MCP_KEY, type PiMcpServer, parseMcpReport } from "./mcpServers";
 import {
   MODELS_KEY,
+  modelName,
   type PiModelOptions,
   parseModelOptions,
 } from "./modelOptions";
@@ -45,6 +46,8 @@ export type PiUserItem = {
 export type PiAssistantItem = {
   kind: "assistant";
   id: number;
+  /** The ID of the model that answered. */
+  model?: string;
   blocks: PiBlock[];
   streaming: boolean;
   stopReason: string | null;
@@ -175,6 +178,23 @@ export const initialConversation: PiConversation = {
   notifications: [],
 };
 
+/** The IDs of the models that answered, each once, in order. */
+export function answeringModels(items: PiItem[]): string[] {
+  const models = items.flatMap((item) =>
+    item.kind === "assistant" && item.model ? [item.model] : [],
+  );
+  return [...new Set(models)];
+}
+
+/** The names of the known models by their IDs. */
+export function modelNames({
+  model,
+  modelOptions,
+}: Pick<PiConversation, "model" | "modelOptions">): Map<string, string> {
+  const known = [...(model ? [model] : []), ...(modelOptions?.models ?? [])];
+  return new Map(known.map((entry) => [entry.id, modelName(entry)]));
+}
+
 const MAX_NOTIFICATIONS = 50;
 const MAX_STARTUP_NOTICES = 5;
 const MAX_COMMAND_LINES = 400;
@@ -227,6 +247,7 @@ function assistantItem(
   return {
     kind: "assistant",
     id,
+    model: message.model,
     blocks: message.content.map(toBlock),
     streaming,
     stopReason: streaming ? null : message.stopReason,

@@ -8,6 +8,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { homeRelativePath } from "@/lib/homeRelativePath";
 import { type GitBranchEntry, type GitRepoInfo, native } from "@/lib/native";
 import {
@@ -19,7 +25,12 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRef, useState } from "react";
 import type { PiConversation } from "./lib/conversation";
-import { branchLabel, useGitContext, worktreeRows } from "./lib/gitContext";
+import {
+  branchLabel,
+  projectLabel,
+  useGitContext,
+  worktreeRows,
+} from "./lib/gitContext";
 
 type Props = {
   cwd: string;
@@ -37,33 +48,45 @@ export function PiGitContext({
   onOpenWorktree,
 }: Props) {
   const repo = useGitContext(cwd, visible, status);
-  const path = homeRelativePath(cwd, home);
-  const lastFolder = path.lastIndexOf("/", path.length - 2) + 1;
+  const { name, subfolder } = projectLabel(cwd, repo);
   return (
     <>
-      <span className="flex min-w-0 text-foreground" title={cwd}>
-        {/* The parents give way long before the last folder does. */}
-        <span className="shrink-[999] truncate">
-          {path.slice(0, lastFolder)}
-        </span>
-        <span className="truncate">{path.slice(lastFolder)}</span>
-      </span>
-      {repo && (
-        <>
-          <span
-            className="flex min-w-0 items-center gap-1"
-            title={branchLabel(repo)}
+      <TooltipProvider delayDuration={500}>
+        <Tooltip>
+          {/* A button, so that the keyboard reaches the full path too. */}
+          <TooltipTrigger className="-mx-1 flex h-6 min-w-0 cursor-default items-center gap-1.5 rounded-md px-1 outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <HugeiconsIcon icon={Folder01Icon} size={14} className="shrink-0" />
+            {/* Gives way long before the branch does; a smaller factor would
+                take a fraction of a pixel there, enough for an ellipsis. */}
+            <span className="min-w-8 shrink-[1e10] truncate">
+              <span className="font-medium text-foreground">{name}</span>
+              {subfolder && `/${subfolder}`}
+            </span>
+            {repo && (
+              <>
+                <span aria-hidden="true">/</span>
+                <HugeiconsIcon
+                  icon={GitBranchIcon}
+                  size={12}
+                  className="shrink-0"
+                />
+                <span className="truncate">{branchLabel(repo)}</span>
+              </>
+            )}
+          </TooltipTrigger>
+          <TooltipContent
+            side="bottom"
+            align="start"
+            sideOffset={4}
+            collisionPadding={8}
+            className="flex-col items-start gap-0.5 [overflow-wrap:anywhere]"
           >
-            <HugeiconsIcon
-              icon={GitBranchIcon}
-              size={12}
-              className="shrink-0"
-            />
-            <span className="truncate">{branchLabel(repo)}</span>
-          </span>
-          <WorktreeMenu repo={repo} home={home} onOpen={onOpenWorktree} />
-        </>
-      )}
+            <span>{cwd}</span>
+            {repo && <span>{branchLabel(repo)}</span>}
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      {repo && <WorktreeMenu repo={repo} home={home} onOpen={onOpenWorktree} />}
     </>
   );
 }
@@ -103,7 +126,7 @@ function WorktreeMenu({
           variant="ghost"
           aria-label="Worktrees"
           title="Worktrees"
-          className="-mx-1.5 -my-1 shrink-0 rounded-md"
+          className="shrink-0 rounded-md"
         >
           <HugeiconsIcon icon={FolderGitTwoIcon} />
         </Button>

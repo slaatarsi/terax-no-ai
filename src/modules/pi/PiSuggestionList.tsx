@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { PiSuggestion } from "./lib/suggestions";
 
 type Props = {
@@ -10,6 +10,16 @@ type Props = {
 };
 
 export function PiSuggestionList({ id, items, selected, onAccept }: Props) {
+  const listRef = useRef<HTMLDivElement>(null);
+  // The list opens upwards; a short pane would cut off its first items.
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const pane = list?.closest("[data-pi-pane]");
+    if (!list || !pane) return;
+    const room =
+      list.getBoundingClientRect().bottom - pane.getBoundingClientRect().top;
+    list.style.maxHeight = `min(16rem, ${room - 8}px)`;
+  });
   const selectedRef = useRef<HTMLDivElement>(null);
   const selectedId = items[selected]?.id;
   useEffect(() => {
@@ -18,10 +28,11 @@ export function PiSuggestionList({ id, items, selected, onAccept }: Props) {
 
   return (
     <div
+      ref={listRef}
       id={id}
       role="listbox"
       aria-label="Suggestions"
-      className="absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full max-w-2xl overflow-y-auto rounded-lg border border-border bg-popover p-1 text-xs text-popover-foreground shadow-md"
+      className="absolute bottom-full left-0 z-20 mb-2 max-h-64 w-full overflow-y-auto rounded-[8px] border border-pi-border-strong bg-popover p-1 text-xs text-popover-foreground shadow-sm"
     >
       {items.map((item, index) => (
         <div
@@ -37,7 +48,7 @@ export function PiSuggestionList({ id, items, selected, onAccept }: Props) {
             onAccept(item);
           }}
           className={cn(
-            "flex cursor-default items-center gap-3 rounded-md px-2 py-1",
+            "flex cursor-default items-center gap-3 rounded-[4px] px-2 py-1",
             index === selected
               ? "bg-accent text-accent-foreground"
               : "hover:bg-accent/50",

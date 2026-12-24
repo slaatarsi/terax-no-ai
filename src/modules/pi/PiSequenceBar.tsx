@@ -8,6 +8,7 @@ import {
   type PiSequenceRun,
   sequenceSummary,
 } from "./lib/sequence";
+import { CONVERSATION_COLUMN } from "./PiMessage";
 import { PiSequenceActions } from "./PiSequenceActions";
 import { FOCUS, StateIcon } from "./PiSequenceCard";
 
@@ -41,37 +42,44 @@ export function PiSequenceBar({ run, onShow }: Props) {
         {announcement(run)}
       </p>
       {shown && (
-        <div className="flex shrink-0 items-center gap-3 border-t border-border/60 px-4 py-1.5 text-xs">
-          <button
-            type="button"
-            title="Show sequence"
+        <div className="shrink-0 border-t border-border/60">
+          <div
             className={cn(
-              FOCUS,
-              "flex min-w-0 flex-1 items-center gap-2 text-left",
+              CONVERSATION_COLUMN,
+              "flex items-center gap-3 py-1.5 text-xs",
             )}
-            onClick={onShow}
           >
-            <StateIcon state={state} />
-            <span className="min-w-0 truncate">{sequenceSummary(run)}</span>
-            {step && (
-              // Gives up all its width before the summary loses any.
-              <span className="min-w-0 shrink-[9999] truncate text-muted-foreground">
-                {step.id}
-              </span>
-            )}
-          </button>
-          <PiSequenceActions run={run} />
-          {!running && (
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              aria-label="Hide sequence status"
-              title="Hide sequence status"
-              onClick={() => setHidden(run)}
+            <button
+              type="button"
+              title="Show sequence"
+              className={cn(
+                FOCUS,
+                "flex min-w-0 flex-1 items-center gap-2 text-left",
+              )}
+              onClick={onShow}
             >
-              <HugeiconsIcon icon={Cancel01Icon} />
-            </Button>
-          )}
+              <StateIcon state={state} />
+              <span className="min-w-0 truncate">{sequenceSummary(run)}</span>
+              {step && (
+                // Gives up all its width before the summary loses any.
+                <span className="min-w-0 shrink-[9999] truncate text-muted-foreground">
+                  {step.id}
+                </span>
+              )}
+            </button>
+            <PiSequenceActions run={run} />
+            {!running && (
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label="Hide sequence status"
+                title="Hide sequence status"
+                onClick={() => setHidden(run)}
+              >
+                <HugeiconsIcon icon={Cancel01Icon} />
+              </Button>
+            )}
+          </div>
         </div>
       )}
     </>

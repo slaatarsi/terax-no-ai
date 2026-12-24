@@ -19,6 +19,8 @@ export type PiUserMessage = {
 export type PiAssistantMessage = {
   role: "assistant";
   content: PiAssistantContent[];
+  /** The ID of the model that answered. */
+  model?: string;
   stopReason: string;
   errorMessage?: string;
 };

@@ -37,6 +37,7 @@ function render(
       onAnswer={vi.fn()}
       onOpenInTerminal={vi.fn()}
       onOpenWorktree={vi.fn()}
+      onPickSession={vi.fn()}
     />,
   );
   return html.replace(/<!-- -->/g, "");
@@ -90,12 +91,12 @@ it("starts in the starting state with a labelled conversation", () => {
       onOpenFile={vi.fn()}
       onOpenInTerminal={vi.fn()}
       onOpenWorktree={vi.fn()}
+      onPickSession={vi.fn()}
     />,
   );
   expect(html).toContain("Starting Pi");
   expect(html).toContain('aria-label="Pi conversation"');
   expect(html).toContain("pi-work");
-  expect(html).toContain(">~/<");
   expect(html).toContain(">project<");
 });
 
@@ -144,17 +145,17 @@ it("shows text as Markdown between closed lines for thinking and tools", () => {
     "List the files",
     ">bold<",
     "Thought",
-    "bash ls -la",
+    "Run ls -la",
     'aria-label="Send prompt"',
     'aria-label="Stop Pi"',
     "Model: Some Model",
     "Effort: medium",
-    "ext ready",
+    'aria-label="Session details"',
   ])
     expect(html).toContain(text);
   expect(html).not.toContain("secret reasoning");
   expect(html.indexOf("Thought")).toBeLessThan(html.indexOf(">bold<"));
-  expect(html.indexOf(">bold<")).toBeLessThan(html.indexOf("bash ls -la"));
+  expect(html.indexOf(">bold<")).toBeLessThan(html.indexOf("Run ls -la"));
 });
 
 it("shows running and failed tools", () => {
@@ -165,9 +166,15 @@ it("shows running and failed tools", () => {
 });
 
 it("shows queued prompts", () => {
-  const html = render({ ...talk, steering: ["Also count them"] });
+  const html = render({
+    ...talk,
+    steering: ["Also count them"],
+    followUp: ["Then sort them"],
+  });
   expect(html).toContain('aria-label="Queued prompts"');
-  expect(html).toContain("Also count them");
+  expect(html).toMatch(
+    /Steering<.*Also count them.*Follow-up<.*Then sort them/s,
+  );
 });
 
 it("shows the exit code, the error output and a restart button", () => {
@@ -193,19 +200,23 @@ it("shows why Pi could not start", () => {
   expect(html).not.toContain("Starting Pi");
 });
 
-it("keeps the output of a failed tool closed", () => {
+it("shows only the last line of a failed tool while it is closed", () => {
   const html = render({
     ...talk,
+    status: "idle",
     tools: {
       t1: {
         ...bash,
         isError: true,
-        result: { content: [{ type: "text", text: "no such file" }] },
+        result: {
+          content: [{ type: "text", text: "ls: cannot open\nno such file" }],
+        },
       },
     },
   });
   expect(html).toContain("1 failed");
-  expect(html).not.toContain("no such file");
+  expect(html).toContain("no such file");
+  expect(html).not.toContain("cannot open");
 });
 
 it("sums up finished tools of several turns in one line", () => {
@@ -305,7 +316,7 @@ it("shows a panel per extension screen, and only the last one", () => {
   const html = render(talk, null, [screen(1)]);
   for (const label of ["Close extension screen", "Pi conversation", "Prompt"])
     expect(html).toContain(`aria-label="${label}"`);
-  expect(html).toContain("ext ready");
+  expect(html).toContain('aria-label="Session details"');
 });
 
 it("shows widgets above and below the prompt box", () => {
@@ -321,7 +332,30 @@ it("shows widgets above and below the prompt box", () => {
   expect(html.indexOf("below 1\nbelow 2")).toBeGreaterThan(box);
 });
 
-it("shows context usage in the footer, and tokens and cost behind the info button", () => {
+it("shows the model and effort once, in the prompt box", () => {
+  const html = render(talk);
+  const box = html.indexOf('aria-label="Prompt"');
+  const send = html.indexOf('aria-label="Send prompt"');
+  for (const label of ["Model: Some Model", "Effort: medium"]) {
+    expect(html.split(`aria-label="${label}"`)).toHaveLength(2);
+    expect(html.indexOf(label)).toBeGreaterThan(box);
+    expect(html.indexOf(label)).toBeLessThan(send);
+  }
+});
+
+it("says in the prompt box what Pi waits for", () => {
+  const dialogs: PiConversation["dialogs"] = [
+    { type: "extension_ui_request", id: "a", method: "input", title: "Name" },
+  ];
+  const question = 'placeholder="Pi is waiting for your answer above"';
+  expect(render({ status: "running", dialogs })).toContain(question);
+  expect(render({ status: "running" })).toContain(
+    'placeholder="Steer the current run"',
+  );
+  expect(render({}, "no node")).toContain('placeholder="Pi could not start"');
+});
+
+it("shows the state, the context and a button for the rest in the footer", () => {
   const html = render({
     status: "idle",
     statusTexts: { ext: "ext ready" },
@@ -331,11 +365,31 @@ it("shows context usage in the footer, and tokens and cost behind the info butto
       contextUsage: { tokens: 13_545, contextWindow: 1_000_000, percent: 1.35 },
     },
   });
-  expect(html).toContain(
-    'aria-label="Session usage: Input tokens 12k, Output tokens 1.2k, Cost at API prices $0.123"',
-  );
-  for (const text of ["1.4%/1.0M", "ext ready"]) expect(html).toContain(text);
-  expect(html).not.toContain("Cache read tokens");
+  const footer = html.slice(html.indexOf("<footer"));
+  for (const text of [
+    "Ready",
+    ">1%<",
+    'aria-label="Context used: 13,545 (1.4%) of 1,000,000 tokens"',
+    'aria-label="Session details"',
+  ])
+    expect(footer).toContain(text);
+  expect(footer).not.toContain("ext ready");
+});
+
+it("calls a compaction work in the footer", () => {
+  const html = render({
+    status: "idle",
+    items: [
+      {
+        kind: "notice",
+        id: 1,
+        notice: "compaction",
+        status: "active",
+        text: "Compacting",
+      },
+    ],
+  });
+  expect(html.slice(html.indexOf("<footer"))).toContain("Working");
 });
 
 it("collapses every reply but the latest", () => {
@@ -446,7 +500,6 @@ it("shows the MCP button in place of the adapter's status text", () => {
   const before = render({ status: "idle", statusTexts });
   expect(button(before)).toContain(`aria-label="${mcp}"`);
   expect(before.split(`>${mcp}<`)).toHaveLength(2);
-  expect(before).toContain("ext ready");
 
   const servers = (
     ["connected", "failed", "needs-auth", "disabled"] as const
@@ -455,9 +508,8 @@ it("shows the MCP button in place of the adapter's status text", () => {
   expect(button(after)).toContain(
     'aria-label="MCP servers: 3 of 4 on, 1 failed, sign-in needed"',
   );
-  expect(after).toContain(">MCP 3 of 4<");
+  expect(after).toContain(">MCP 3/4<");
   expect(after).not.toContain(mcp);
-  expect(after).toContain("ext ready");
 
   expect(button(render(talk))).toBeUndefined();
 });
