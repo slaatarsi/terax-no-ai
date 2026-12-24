@@ -12,12 +12,14 @@ import { rosePine } from "./rose-pine";
 import { sage } from "./sage";
 import { solarized } from "./solarized";
 import { teraxDefault } from "./terax-default";
+import { teraxViolet } from "./terax-violet";
 import { tide } from "./tide";
 import { tokyoNight } from "./tokyo-night";
 import { xcode } from "./xcode";
 
 const BUILTIN: Theme[] = [
   teraxDefault,
+  teraxViolet,
   xcode,
   claude,
   kanagawa,
