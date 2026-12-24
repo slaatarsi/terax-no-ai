@@ -2,12 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { PiToolRun } from "./conversation";
 import {
   diffLineKind,
+  formatDuration,
   limitText,
   resultImages,
   resultText,
   toolDetails,
   toolInput,
+  toolOperation,
   toolPath,
+  toolTexts,
 } from "./toolDetails";
 
 function run(patch: Partial<PiToolRun>): PiToolRun {
@@ -82,6 +85,33 @@ describe("tool input", () => {
   });
 });
 
+it("names the operation of Pi's own tools only", () => {
+  const names = ["read", "write", "edit", "bash", "grep", "find", "ls"];
+  expect(names.map(toolOperation)).toEqual([
+    "Read",
+    "Write",
+    "Edit",
+    "Run",
+    "Search",
+    "Find",
+    "List",
+  ]);
+  expect(toolOperation("web_search")).toBe("web_search");
+  expect(toolOperation("constructor")).toBe("constructor");
+});
+
+it.each([
+  [0, "0ms"],
+  [120, "120ms"],
+  [999.6, "1s"],
+  [1234, "1.2s"],
+  [59_940, "59.9s"],
+  [59_960, "1m 0s"],
+  [125_000, "2m 5s"],
+])("formats a duration of %d ms", (ms, expected) => {
+  expect(formatDuration(ms)).toBe(expected);
+});
+
 it("reads diff lines", () => {
   expect(["+12 a", "- 3 b", " 4 +c", "   ...", ""].map(diffLineKind)).toEqual([
     "added",
@@ -143,6 +173,13 @@ describe("limits", () => {
     );
     expect(count(both.input?.text)).toBe(200);
     expect(count(both.output?.text)).toBe(200);
+    expect(
+      toolTexts(
+        "bash",
+        { command: lines(900) },
+        run({ result: text(lines(900)) }),
+      ),
+    ).toEqual({ input: lines(900), output: lines(900) });
     expect(both.output?.text).toContain("line 900");
 
     const output = toolDetails(

@@ -55,9 +55,10 @@ export function samePromptBlock(a: PiPromptBlock, b: PiPromptBlock): boolean {
 
 const SUMMARY_KEYS = [
   "command",
+  // Before the path: a search is known by what it looks for.
+  "pattern",
   "path",
   "file_path",
-  "pattern",
   "query",
   "url",
 ];
@@ -86,14 +87,19 @@ export function summarizeToolArgs(args: unknown): string {
     : text;
 }
 
-export type PiToolState = "running" | "done" | "failed";
+export type PiToolState =
+  | "pending"
+  | "running"
+  | "done"
+  | "failed"
+  | "no-result";
 
 /** `pending`: a call without a run may still start. */
 export function toolState(
   run: PiToolRun | undefined,
   pending: boolean,
 ): PiToolState {
-  if (!run) return pending ? "running" : "failed";
+  if (!run) return pending ? "pending" : "no-result";
   if (run.running) return "running";
   return run.isError ? "failed" : "done";
 }
@@ -108,6 +114,19 @@ export function promptCommand(
     return { type: "prompt", message: text, streamingBehavior: "steer" };
   }
   return null;
+}
+
+/** The state of the prompt box in words. */
+export function promptPlaceholder(
+  status: PiConversation["status"],
+  startFailed: boolean,
+  question: boolean,
+): string {
+  if (status === "exited") return "Pi has exited";
+  if (startFailed) return "Pi could not start";
+  if (question) return "Pi is waiting for your answer above";
+  if (status === "starting") return "Starting Pi";
+  return status === "running" ? "Steer the current run" : "Ask Pi";
 }
 
 export type PromptKey = {
@@ -169,7 +188,10 @@ export function usageLevel(percent: number): PiUsageLevel {
   return percent >= 70 ? "warning" : "ok";
 }
 
-export type PiUsagePart = { label: string; text: string; level?: PiUsageLevel };
+/** The levels for those who do not see the colors. */
+export const LEVEL_WORDS = { warning: "high", critical: "critical" } as const;
+
+export type PiUsagePart = { label: string; text: string };
 
 /** Set by the pi-claude-subscription-connector extension. */
 const ACCOUNT_USAGE_KEY = "0-claude-max";
@@ -193,6 +215,16 @@ export function statusParts(
     );
 }
 
+/** The limits of the account usage that are nearly used up; "" if none is. */
+export function highQuotas(key: string, text: string): string {
+  return text
+    .split(" · ")
+    .filter((quota) =>
+      statusParts(key, quota).some(({ level }) => level && level !== "ok"),
+    )
+    .join(" · ");
+}
+
 /** The token and cost figures of Pi's own footer, in the same order. */
 export function usageParts({ tokens, cost }: PiSessionStats): PiUsagePart[] {
   const parts: PiUsagePart[] = [];
@@ -208,17 +240,53 @@ export function usageParts({ tokens, cost }: PiSessionStats): PiUsagePart[] {
   return parts;
 }
 
-export function contextPart({
-  contextUsage,
-}: PiSessionStats): PiUsagePart | null {
+const formatFull = (count: number) => count.toLocaleString("en-US");
+
+/** The context for the status bar and, as `parts`, for its details. */
+export function contextFigures({ contextUsage }: PiSessionStats) {
   if (!contextUsage) return null;
-  const { percent, contextWindow } = contextUsage;
-  const used = percent === null ? "?" : `${percent.toFixed(1)}%`;
-  return {
-    label: "Context used",
-    text: `${used}/${formatTokens(contextWindow)}`,
-    level: percent === null ? undefined : usageLevel(percent),
-  };
+  const { tokens, percent, contextWindow } = contextUsage;
+  const level = percent === null ? undefined : usageLevel(percent);
+  const used =
+    [
+      tokens !== null && formatFull(tokens),
+      percent !== null && `(${percent.toFixed(1)}%)`,
+    ]
+      .filter(Boolean)
+      .join(" ") || "Unknown until the next reply";
+  const capacity = formatFull(contextWindow);
+  const parts: PiUsagePart[] = [
+    { label: "Used", text: used },
+    { label: "Capacity", text: capacity },
+  ];
+  if (tokens !== null) {
+    const remaining = formatFull(Math.max(0, contextWindow - tokens));
+    parts.push({ label: "Remaining", text: remaining });
+  }
+  const known = tokens !== null || percent !== null;
+  const label = [
+    `Context used: ${known ? `${used} of ${capacity} tokens` : used}`,
+    level && level !== "ok" && LEVEL_WORDS[level],
+  ];
+  return { percent, level, label: label.filter(Boolean).join(", "), parts };
+}
+
+export type PiSessionState =
+  | "Starting"
+  | "Ready"
+  | "Working"
+  | "Needs an answer"
+  | "Exited";
+
+export function sessionState(
+  { status, dialogs }: Pick<PiConversation, "status" | "dialogs">,
+  failed: boolean,
+  busy: boolean,
+): PiSessionState {
+  if (failed || status === "exited") return "Exited";
+  if (dialogs.length > 0) return "Needs an answer";
+  if (status === "starting") return "Starting";
+  return busy ? "Working" : "Ready";
 }
 
 export function restoreDraft(texts: string[], draft: string): string {

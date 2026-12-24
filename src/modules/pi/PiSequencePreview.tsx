@@ -157,7 +157,7 @@ function Warning({
         icon={Alert02Icon}
         size={12}
         aria-hidden
-        className="mt-0.5 w-4 shrink-0 text-amber-600 dark:text-amber-400"
+        className="mt-0.5 w-4 shrink-0 text-warning"
       />
       <Collapsible
         open={open}

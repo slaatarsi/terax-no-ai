@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { followOutput, isAtEnd, promptTarget } from "./scroll";
+import type { PiAssistantItem, PiItem } from "./conversation";
+import { followOutput, hasNewActivity, isAtEnd, promptTarget } from "./scroll";
 import { followsOutput } from "./view";
 
 const at = (scrollTop: number, scrollHeight = 1000) => ({
@@ -68,4 +69,36 @@ it("goes from the middle of a block to its own prompt first", () => {
 it("has no next prompt at the end, where the last ones are in view", () => {
   expect(promptTarget([0, 850, 950], "next", at(500))).toBe(850);
   expect(promptTarget([0, 850, 950], "next", at(800))).toBeNull();
+});
+
+const prompt: PiItem = { kind: "user", id: 1, text: "Go" };
+const reply = (text: string, streaming = true): PiAssistantItem => ({
+  kind: "assistant",
+  id: 2,
+  blocks: text ? [{ type: "text", text }] : [],
+  streaming,
+  stopReason: null,
+  error: null,
+});
+
+it("reports items that were added or have grown", () => {
+  const seen = [prompt, reply("One")];
+  expect(hasNewActivity(seen, [prompt, reply("One two")])).toBe(true);
+  expect(hasNewActivity(seen, [...seen, { ...prompt, id: 3 }])).toBe(true);
+  const call = { type: "toolCall", id: "t", name: "bash", args: null } as const;
+  const withCall = { ...reply("One"), blocks: [...reply("One").blocks, call] };
+  expect(hasNewActivity(seen, [prompt, withCall])).toBe(true);
+  expect(
+    hasNewActivity(seen, [prompt, { ...reply("One"), error: "Overloaded" }]),
+  ).toBe(true);
+});
+
+it("reports nothing while no item shows more than before", () => {
+  const seen = [prompt, reply("One")];
+  expect(hasNewActivity(seen, seen)).toBe(false);
+  expect(hasNewActivity(seen, [...seen])).toBe(false);
+  // The reply ended, or started without any content yet.
+  expect(hasNewActivity(seen, [prompt, reply("One", false)])).toBe(false);
+  expect(hasNewActivity([prompt], [prompt, reply("")])).toBe(false);
+  expect(hasNewActivity(seen, [])).toBe(false);
 });

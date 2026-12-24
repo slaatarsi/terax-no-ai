@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Pi tab preview</title>
+    <style>
+      body {
+        margin: 0;
+        /* A blinking caret would make two equal screenshots differ. */
+        caret-color: transparent;
+      }
+      #root {
+        height: 100vh;
+        overflow: hidden;
+      }
+      #stream-result {
+        position: fixed;
+        top: 0;
+        right: 0;
+        z-index: 100;
+        padding: 4px 8px;
+        background: #000;
+        color: #fff;
+        font: 12px monospace;
+      }
+      #stream-result:empty {
+        display: none;
+      }
+    </style>
+    <script>
+      // Before any module, so that errors while they load are reported too.
+      (function () {
+        window.report = function (data) {
+          return fetch("/__report", {
+            method: "POST",
+            body: JSON.stringify(data),
+          });
+        };
+        var log = console.error;
+        console.error = function () {
+          log.apply(console, arguments);
+          window.report({ error: Array.from(arguments).map(String).join(" ") });
+        };
+        window.addEventListener("error", function (event) {
+          window.report({ error: event.message });
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          window.report({ error: String(event.reason) });
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <output id="stream-result"></output>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

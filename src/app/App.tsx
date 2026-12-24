@@ -564,10 +564,13 @@ export default function App() {
   );
 
   const [piPicker, setPiPicker] = useState({ open: false, cwd: "" });
+  const pickPiSessionIn = useCallback((cwd: string) => {
+    setPiPicker({ open: true, cwd });
+  }, []);
   const pickPiSession = useCallback(() => {
     const cwd = inheritedCwdForNewTab();
-    if (cwd) setPiPicker({ open: true, cwd });
-  }, [inheritedCwdForNewTab]);
+    if (cwd) pickPiSessionIn(cwd);
+  }, [inheritedCwdForNewTab, pickPiSessionIn]);
 
   const launchPi = useCallback(
     async (command: string, cwd?: string) => {
@@ -1546,6 +1549,7 @@ export default function App() {
                         onOpenPiFile={openFileTab}
                         onOpenPiInTerminal={openPiInTerminal}
                         onOpenPiTab={openPiTabInFolder}
+                        onPickPiSession={pickPiSessionIn}
                       />
                     </div>
 

@@ -36,6 +36,7 @@ type Props = {
   onOpenPiFile: PiStackProps["onOpenFile"];
   onOpenPiInTerminal: PiStackProps["onOpenInTerminal"];
   onOpenPiTab: PiStackProps["onOpenPiTab"];
+  onPickPiSession: PiStackProps["onPickSession"];
 };
 
 const LAYER = "absolute inset-0";
@@ -70,6 +71,7 @@ export function WorkspaceSurface({
   onOpenPiFile,
   onOpenPiInTerminal,
   onOpenPiTab,
+  onPickPiSession,
 }: Props) {
   const kind = activeTab?.kind;
   const isTerminalTab = kind === "terminal";
@@ -166,6 +168,7 @@ export function WorkspaceSurface({
           onOpenFile={onOpenPiFile}
           onOpenInTerminal={onOpenPiInTerminal}
           onOpenPiTab={onOpenPiTab}
+          onPickSession={onPickPiSession}
         />
       </div>
     </div>

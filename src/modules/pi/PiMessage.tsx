@@ -1,35 +1,57 @@
+import { PiLogoIcon } from "@/components/piLogoIcon";
 import { Button } from "@/components/ui/button";
-import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { MarkdownLink } from "@/modules/markdown/MarkdownLink";
 import { MarkdownCode } from "@/modules/markdown/markdown-code";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { memo, useMemo } from "react";
+import {
+  createContext,
+  Fragment,
+  memo,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+} from "react";
 import { Streamdown } from "streamdown";
 import { blockSegments, type PiSegment } from "./lib/activity";
-import type { PiCommandItem, PiNoticeItem } from "./lib/conversation";
+import {
+  answeringModels,
+  type PiCommandItem,
+  type PiNoticeItem,
+} from "./lib/conversation";
 import { parseSequencePreview } from "./lib/sequencePreview";
 import { type PiPromptBlock, samePromptBlock } from "./lib/view";
 import { PiActivity } from "./PiActivity";
+import { PiCopyButton } from "./PiCopyButton";
 import { PiSequenceCard } from "./PiSequenceCard";
 import { PiSequencePreview } from "./PiSequencePreview";
 
-/** One centred column of about 85 characters that grows with the font size. */
+/** One centred column, padding included, that grows with the font size. */
 export const CONVERSATION_COLUMN =
-  "mx-auto w-full max-w-[calc(var(--text-sm)*46)]";
+  "mx-auto w-full max-w-[min(820px,calc(var(--text-sm)*55))] px-4 @min-[640px]:px-6";
+
+/** The names of the models by their IDs. */
+export const PiModelNamesContext = createContext<Map<string, string>>(
+  new Map(),
+);
 
 const components = { a: MarkdownLink, code: MarkdownCode };
 
 // Attribute selectors outrank the classes Streamdown puts on its own elements.
 const MARKDOWN_STYLE = cn(
-  "text-sm leading-[1.65] wrap-break-word [&_pre]:text-xs",
+  "space-y-3 text-sm leading-[1.65] wrap-break-word [&_pre]:text-xs",
   "[&_[data-streamdown^=heading-]]:mt-[1.5em] [&_[data-streamdown^=heading-]]:mb-[0.5em]",
   "[&_[data-streamdown^=heading-]]:text-[1em] [&_[data-streamdown^=heading-]]:leading-[1.35]",
-  "[&_h1[data-streamdown]]:text-[1.35em] [&_h2[data-streamdown]]:text-[1.2em] [&_h3[data-streamdown]]:text-[1.08em]",
+  "[&_h1[data-streamdown]]:text-[1.2em] [&_h2[data-streamdown]]:text-[1.1em]",
   "[&_[data-streamdown=ordered-list]]:list-outside [&_[data-streamdown=ordered-list]]:pl-[1.75em]",
   "[&_[data-streamdown=unordered-list]]:list-outside [&_[data-streamdown=unordered-list]]:pl-[1.75em]",
-  "marker:text-muted-foreground [&_[data-streamdown=blockquote]]:not-italic",
+  "marker:text-pi-muted [&_[data-streamdown=table-wrapper]]:my-3",
+  "[&_[data-streamdown=blockquote]]:my-3 [&_[data-streamdown=blockquote]]:border-l-2 [&_[data-streamdown=blockquote]]:border-border",
+  "[&_[data-streamdown=blockquote]]:pl-3 [&_[data-streamdown=blockquote]]:text-pi-secondary [&_[data-streamdown=blockquote]]:not-italic",
+  // Each paragraph reads in the direction of its own text.
+  "[&_:is(p,li,h1,h2,h3,h4,h5,h6,th,td)]:[unicode-bidi:plaintext]",
   "[&>*:first-child]:mt-0! [&>*:last-child]:mb-0!",
 );
 
@@ -40,15 +62,27 @@ const TextPart = memo(function TextPart({
   text: string;
   streaming: boolean;
 }) {
+  // The button stays as it is while the text grows.
+  const textRef = useRef(text);
+  textRef.current = text;
+  const copyText = useCallback(() => textRef.current, []);
   return (
-    <Streamdown
-      className={MARKDOWN_STYLE}
-      components={components}
-      mode={streaming ? "streaming" : "static"}
-      parseIncompleteMarkdown={streaming}
-    >
-      {text}
-    </Streamdown>
+    <div className="group/copy">
+      {/* A float: the first line ends before it, and it needs no row. */}
+      <PiCopyButton
+        text={copyText}
+        label="Copy reply"
+        className="float-right ml-2"
+      />
+      <Streamdown
+        className={MARKDOWN_STYLE}
+        components={components}
+        mode={streaming ? "streaming" : "static"}
+        parseIncompleteMarkdown={streaming}
+      >
+        {text}
+      </Streamdown>
+    </div>
   );
 });
 
@@ -75,20 +109,17 @@ function StatusLine({
       className={cn(
         "flex items-center gap-2 text-xs [overflow-wrap:anywhere]",
         failed ? "text-destructive" : "text-muted-foreground",
+        // The activity line shows it while it lasts, but hides it from
+        // screen readers.
+        active && "sr-only",
       )}
     >
-      {active && <Spinner className="size-3 shrink-0" />}
       {text}
     </p>
   );
 }
 
-// A spine whose tip points at the middle of the first line (1.43 is the line
-// height of `text-sm`), however long the prompt is.
-const SPINE_TIP = "calc(0.5rem + 1.43em / 2)";
-const SPINE = `polygon(0 0, 6px 0, 6px calc(${SPINE_TIP} - 7px), 13px ${SPINE_TIP}, 6px calc(${SPINE_TIP} + 7px), 6px 100%, 0 100%)`;
-
-/** The user's own words: the only filled band in a conversation. */
+/** The user's own words. Closed, the card is one line high. */
 function PromptText({
   text,
   open = true,
@@ -102,46 +133,60 @@ function PromptText({
   return (
     <div
       className={cn(
-        "relative w-full overflow-hidden rounded-md bg-primary/15 py-2 pr-3 pl-6 text-sm font-semibold text-foreground",
-        onToggle && "pr-10",
-        !open && "bg-primary/8 hover:bg-primary/15",
+        "group/copy relative w-full rounded-[10px] border border-primary/20 bg-pi-user px-3 py-1.5 text-sm",
+        !open && "hover:border-primary/40",
       )}
     >
-      <span
-        aria-hidden
-        className="absolute inset-y-0 left-0 w-[13px] bg-primary"
-        style={{ clipPath: SPINE }}
-      />
-      <p
-        className={cn(
-          "whitespace-pre-wrap [overflow-wrap:anywhere]",
-          !open && "line-clamp-1",
+      <div className="flex min-h-6 items-center gap-2">
+        <span className="shrink-0 text-xs font-medium text-pi-secondary">
+          You
+        </span>
+        {!open && (
+          <p className="min-w-0 truncate [unicode-bidi:plaintext]">{text}</p>
         )}
-      >
-        {text}
-      </p>
-      {onToggle && (
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={open ? "Collapse reply" : `Show reply to: ${text}`}
-          title={open ? "Collapse reply" : "Show reply"}
-          className={cn(
-            "absolute top-[calc(0.5rem+1.43em/2-0.75rem)] right-2 flex size-6 items-center justify-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-            // The whole band opens it. Once open, its text can be selected.
-            !open &&
-              "inset-0 size-full justify-end rounded-md pr-3 focus-visible:ring-inset",
-          )}
-          onClick={onToggle}
-        >
-          <HugeiconsIcon
-            icon={ArrowRight01Icon}
-            size={14}
-            className={cn("shrink-0", open && "rotate-90")}
-          />
-        </button>
+        <PiCopyButton text={text} label="Copy message" className="ml-auto" />
+        {onToggle && (
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={open ? "Collapse reply" : `Show reply to: ${text}`}
+            title={open ? "Collapse reply" : "Show reply"}
+            className={cn(
+              "flex size-6 shrink-0 items-center justify-center rounded text-pi-muted outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+              // The whole card opens it. Once open, its text can be selected.
+              !open && "after:absolute after:inset-0",
+            )}
+            onClick={onToggle}
+          >
+            <HugeiconsIcon
+              icon={ArrowRight01Icon}
+              size={14}
+              className={cn("shrink-0", open && "rotate-90")}
+            />
+          </button>
+        )}
+      </div>
+      {open && (
+        <p className="pb-1 whitespace-pre-wrap [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
+          {text}
+        </p>
       )}
     </div>
+  );
+}
+
+/** Who answered: once per block, above the first thing Pi did. */
+function Identity({ models }: { models: string[] }) {
+  const names = useContext(PiModelNamesContext);
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-pi-muted">
+      <HugeiconsIcon icon={PiLogoIcon} size={14} className="shrink-0" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="font-medium text-pi-secondary">Pi</span>
+        {models.length > 0 &&
+          ` · ${models.map((id) => names.get(id) ?? id).join(", ")}`}
+      </span>
+    </p>
   );
 }
 
@@ -230,7 +275,6 @@ type PromptBlockProps = {
   block: PiPromptBlock;
   /** The run in progress belongs to this block. */
   live: boolean;
-  latest: boolean;
   /** Closed, only the prompt and the card of a sequence are left. */
   open: boolean;
   onToggle: (id: number, open: boolean) => void;
@@ -245,7 +289,6 @@ export const PromptBlock = memo(
   function PromptBlock({
     block,
     live,
-    latest,
     open: wantsOpen,
     onToggle,
     onOpenInTerminal,
@@ -253,37 +296,38 @@ export const PromptBlock = memo(
     const open = wantsOpen || !block.prompt;
     const segments = blockSegments(block, live);
     const hasReply = segments.some((segment) => !isSequence(segment));
+    const visible = open ? segments : segments.filter(isSequence);
+    const firstOfPi = visible.findIndex((segment) => segment.type !== "item");
     return (
       <article
         data-block={block.id}
         className={cn(
           CONVERSATION_COLUMN,
-          "flex flex-col gap-3 px-4 pt-2 select-text first:pt-5 last:border-b-0 last:pb-5",
-          // Not from `open`, so that a prompt stays put when it is toggled.
-          latest && "pt-10",
-          open && "border-b border-border/60 pb-10",
+          // The same open and closed, so that a prompt stays put when toggled.
+          "flex flex-col gap-3 py-4 select-text",
         )}
       >
         {block.prompt && (
           <PromptText
             text={block.prompt.text}
-            open={open}
+            // Without a reply nothing could open the rest of the text.
+            open={open || !hasReply}
             onToggle={hasReply ? () => onToggle(block.id, !open) : undefined}
           />
         )}
-        {(open ? segments : segments.filter(isSequence)).map((segment) => (
-          <Segment
-            key={segment.id}
-            segment={segment}
-            onOpenInTerminal={onOpenInTerminal}
-          />
+        {visible.map((segment, index) => (
+          <Fragment key={segment.id}>
+            {index === firstOfPi && (
+              <Identity models={answeringModels(block.items)} />
+            )}
+            <Segment segment={segment} onOpenInTerminal={onOpenInTerminal} />
+          </Fragment>
         ))}
       </article>
     );
   },
   (a, b) =>
     a.live === b.live &&
-    a.latest === b.latest &&
     a.open === b.open &&
     a.onToggle === b.onToggle &&
     a.onOpenInTerminal === b.onOpenInTerminal &&

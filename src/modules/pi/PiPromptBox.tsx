@@ -1,10 +1,19 @@
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowUp02Icon, StopIcon } from "@hugeicons/core-free-icons";
+import { cn } from "@/lib/utils";
+import {
+  ArrowUp02Icon,
+  ImageAdd01Icon,
+  SlashIcon,
+  StopIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
+  type ChangeEvent,
   type ClipboardEvent,
   type KeyboardEvent,
+  type MouseEvent,
+  type ReactNode,
   type RefObject,
   useEffect,
   useId,
@@ -15,8 +24,10 @@ import {
 } from "react";
 import type { PiConversation } from "./lib/conversation";
 import {
+  hasImagePath,
   insertAtSelection,
   pastedImages,
+  removeImagePath,
   savePastedImages,
 } from "./lib/pasteImage";
 import {
@@ -34,11 +45,16 @@ import {
   restoreDraft,
   suggestionKeyAction,
 } from "./lib/view";
+import { PiAttachments, type PiImage } from "./PiAttachments";
+import { CONVERSATION_COLUMN } from "./PiMessage";
 import { PiSuggestionList } from "./PiSuggestionList";
 
 type Props = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   status: PiConversation["status"];
+  placeholder: string;
+  /** At the left below the text. */
+  toolbar: ReactNode;
   cwd: string;
   visible: boolean;
   /** A dialog or extension screen above the box takes the focus. */
@@ -52,6 +68,8 @@ type Props = {
 export function PiPromptBox({
   inputRef,
   status,
+  placeholder,
+  toolbar,
   cwd,
   visible,
   overlayOpen,
@@ -65,6 +83,15 @@ export function PiPromptBox({
   const running = status === "running";
   const canSend = promptCommand(draft, status) !== null;
 
+  const fileRef = useRef<HTMLInputElement>(null);
+  /** Added here since the last send; the draft decides which are attached. */
+  const [images, setImages] = useState<PiImage[]>([]);
+  const [saves, setSaves] = useState(0);
+  const saving = saves > 0;
+  const attached = images.filter(({ path }) => hasImagePath(draft, path));
+
+  const sendId = useId();
+  const steerId = useId();
   const listId = useId();
   const [cursor, setCursor] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -125,13 +152,15 @@ export function PiPromptBox({
   }, [editorText]);
 
   const send = async () => {
-    if (!canSend) return;
+    if (!canSend || saving) return;
     setDraft("");
+    setImages([]);
     setError(null);
     try {
       await onSend(draft);
     } catch (e) {
       setDraft((current) => restoreDraft([draft], current));
+      setImages((current) => [...attached, ...current]);
       setError(errorText(e));
     }
   };
@@ -143,13 +172,11 @@ export function PiPromptBox({
     if (result.error) setError(result.error);
   };
 
-  const onPaste = async (event: ClipboardEvent<HTMLTextAreaElement>) => {
-    const images = pastedImages(event.clipboardData);
-    if (images.length === 0) return;
-    event.preventDefault();
+  const addImages = async (files: File[]) => {
     setError(null);
+    setSaves((count) => count + 1);
     try {
-      const paths = await savePastedImages(images);
+      const paths = await savePastedImages(files);
       // Read only now: the text can have changed while the images were saved.
       const input = inputRef.current;
       if (!input) return;
@@ -162,9 +189,46 @@ export function PiPromptBox({
       nextCursorRef.current = next.cursor;
       setDraft(next.draft);
       setCursor(next.cursor);
+      setImages((current) => [
+        ...current,
+        ...paths.map((path, index) => ({ path, file: files[index] })),
+      ]);
     } catch (e) {
-      setError(`Could not paste the image: ${errorText(e)}`);
+      setError(`Could not add the image: ${errorText(e)}`);
+    } finally {
+      setSaves((count) => count - 1);
     }
+  };
+
+  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    const files = pastedImages(event.clipboardData);
+    if (files.length === 0) return;
+    event.preventDefault();
+    void addImages(files);
+  };
+
+  const onPick = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = [...(event.target.files ?? [])];
+    // Otherwise choosing the same file again would not be a change.
+    event.target.value = "";
+    inputRef.current?.focus();
+    if (files.length > 0) void addImages(files);
+  };
+
+  const removeImage = (path: string) => {
+    const before = draft.slice(0, inputRef.current?.selectionStart);
+    const next = removeImagePath(before, path).length;
+    nextCursorRef.current = next;
+    setDraft(removeImagePath(draft, path));
+    setCursor(next);
+    inputRef.current?.focus();
+  };
+
+  const startCommand = () => {
+    nextCursorRef.current = 1;
+    setDraft("/");
+    setCursor(1);
+    inputRef.current?.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -191,17 +255,18 @@ export function PiPromptBox({
     void (action === "send" ? send() : stop());
   };
 
+  const focusText = (event: MouseEvent<HTMLElement>) => {
+    const target = event.target as Element;
+    // The menus render elsewhere, but their events still arrive here.
+    if (!event.currentTarget.contains(target)) return;
+    if (target.closest("button, textarea, [role=alert]")) return;
+    event.preventDefault();
+    inputRef.current?.focus();
+  };
+
   return (
-    <div className="shrink-0 border-t border-border/60 bg-foreground/[0.02] px-4 py-3">
-      {error && (
-        <p
-          role="alert"
-          className="mb-2 text-xs text-destructive select-text [overflow-wrap:anywhere]"
-        >
-          {error}
-        </p>
-      )}
-      <div className="relative flex items-end gap-2">
+    <div className={cn(CONVERSATION_COLUMN, "shrink-0 pt-1 pb-3")}>
+      <div className="relative">
         {open && (
           <PiSuggestionList
             id={listId}
@@ -210,46 +275,115 @@ export function PiPromptBox({
             onAccept={accept}
           />
         )}
-        <Textarea
-          ref={inputRef}
-          rows={1}
-          aria-label="Prompt"
-          aria-autocomplete="list"
-          aria-controls={open ? listId : undefined}
-          aria-activedescendant={open ? `${listId}-${selected}` : undefined}
-          placeholder={running ? "Steer Pi, or press Escape to stop" : "Ask Pi"}
-          className="max-h-48 min-h-8 rounded-lg px-3 py-1.5 text-sm"
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setCursor(event.target.selectionStart);
-          }}
-          onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-          onKeyDown={onKeyDown}
-          onPaste={(event) => void onPaste(event)}
-        />
-        {running && (
-          <Button
-            size="icon-sm"
-            variant="destructive"
-            aria-label="Stop Pi"
-            title="Stop Pi"
-            onClick={() => void stop()}
-          >
-            <HugeiconsIcon icon={StopIcon} />
-          </Button>
-        )}
-        <Button
-          size="icon-sm"
-          aria-label="Send prompt"
-          title="Send prompt"
-          disabled={!canSend}
-          onClick={() => void send()}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: only a larger target for the pointer; the text field itself takes the keyboard */}
+        <div
+          className="cursor-text rounded-[12px] border border-pi-border-strong bg-pi-surface transition-[border-color,box-shadow] duration-(--dur-fast) has-[textarea:focus]:border-ring has-[textarea:focus]:ring-2 has-[textarea:focus]:ring-ring/50"
+          onMouseDown={focusText}
         >
-          <HugeiconsIcon icon={ArrowUp02Icon} />
-        </Button>
+          {error && (
+            <p
+              role="alert"
+              className="max-h-32 overflow-auto px-3 pt-2 text-xs text-destructive select-text [overflow-wrap:anywhere]"
+            >
+              {error}
+            </p>
+          )}
+          <PiAttachments
+            images={attached}
+            saving={saving}
+            onRemove={removeImage}
+          />
+          <Textarea
+            ref={inputRef}
+            rows={1}
+            aria-label="Prompt"
+            aria-autocomplete="list"
+            aria-controls={open ? listId : undefined}
+            aria-activedescendant={open ? `${listId}-${selected}` : undefined}
+            placeholder={placeholder}
+            className="max-h-48 min-h-0 rounded-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-sm focus-visible:ring-0 md:text-sm"
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.target.value);
+              setCursor(event.target.selectionStart);
+            }}
+            onSelect={(event) => setCursor(event.currentTarget.selectionStart)}
+            onFocus={() => setFocused(true)}
+            onBlur={() => setFocused(false)}
+            onKeyDown={onKeyDown}
+            onPaste={onPaste}
+          />
+          <div className="flex items-center gap-2 p-1.5 text-xs text-pi-secondary">
+            <div className="flex shrink-0 items-center">
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                multiple
+                hidden
+                onChange={onPick}
+              />
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Add images"
+                title="Add images"
+                onClick={() => fileRef.current?.click()}
+              >
+                <HugeiconsIcon icon={ImageAdd01Icon} />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Commands"
+                title={
+                  draft === "" ? "Commands" : "Commands only start a message"
+                }
+                // The title explains why, so it must show on hover.
+                className="disabled:pointer-events-auto"
+                disabled={draft !== ""}
+                onClick={startCommand}
+              >
+                <HugeiconsIcon icon={SlashIcon} />
+              </Button>
+            </div>
+            {/* Long names give way before the buttons do. */}
+            <div className="mr-auto min-w-0 [&_button]:shrink">{toolbar}</div>
+            {running && (
+              <>
+                <span id={steerId} className="sr-only">
+                  to steer the current run
+                </span>
+                <span className="shrink-0 text-pi-muted">
+                  Esc
+                  <span className="hidden @min-[480px]:inline"> to stop</span>
+                </span>
+                <Button
+                  size="icon-sm"
+                  variant="destructive"
+                  aria-label="Stop Pi"
+                  title="Stop Pi (Escape)"
+                  onClick={() => void stop()}
+                >
+                  <HugeiconsIcon icon={StopIcon} />
+                </Button>
+              </>
+            )}
+            <Button
+              size="icon-sm"
+              id={sendId}
+              aria-label="Send prompt"
+              aria-labelledby={running ? `${sendId} ${steerId}` : undefined}
+              title={
+                running ? "Send prompt to steer the current run" : "Send prompt"
+              }
+              disabled={!canSend || saving}
+              onClick={() => void send()}
+            >
+              <HugeiconsIcon icon={ArrowUp02Icon} />
+            </Button>
+          </div>
+        </div>
       </div>
     </div>
   );

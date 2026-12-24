@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  answeringModels,
   initialConversation,
   type PiConversation,
   type PiConversationEvent,
@@ -120,6 +121,27 @@ describe("messages", () => {
       stopReason: "stop",
       blocks: [{ type: "text", text: "Hello" }],
     });
+  });
+
+  it("keeps the model of each answer, live and after loading", () => {
+    const by = (model: string, stopReason = "stop"): PiMessage => ({
+      role: "assistant",
+      content: [text("Hi")],
+      stopReason,
+      model,
+    });
+    const live = run([end(by("one")), end(user("next")), start(by("two"))]);
+    expect(answeringModels(live.items)).toEqual(["one", "two"]);
+    const done = run([textDelta("!"), end(by("two"))], live);
+    const resumed = run([
+      loaded([by("one"), user("next"), by("two"), by("one")]),
+    ]);
+    for (const { items } of [done, resumed]) {
+      expect(items[0]).toMatchObject({ model: "one" });
+      expect(items[2]).toMatchObject({ model: "two" });
+      expect(answeringModels(items)).toEqual(["one", "two"]);
+    }
+    expect(answeringModels(run([end(assistant([]))]).items)).toEqual([]);
   });
 
   it("leaves earlier items identical on a delta", () => {

@@ -8,6 +8,7 @@ type PaneProps = {
   visible: boolean;
   onOpenInTerminal: (command: string) => void;
   onOpenWorktree: (path: string) => void;
+  onPickSession: (cwd: string) => void;
 };
 const panes: PaneProps[] = [];
 
@@ -42,6 +43,7 @@ it("keeps the Pi tabs of every space mounted and shows only the active one", () 
         onOpenFile={() => {}}
         onOpenInTerminal={() => {}}
         onOpenPiTab={() => {}}
+        onPickSession={() => {}}
       />,
     ).match(/\[.*?\]/g);
 
@@ -64,6 +66,7 @@ it("opens a command in the folder and profile of its tab, without a session", ()
       onOpenFile={() => {}}
       onOpenInTerminal={onOpenInTerminal}
       onOpenPiTab={() => {}}
+      onPickSession={() => {}}
     />,
   );
   for (const pane of panes) pane.onOpenInTerminal("/mcp");
@@ -88,6 +91,7 @@ it("opens a worktree with the profile of its tab", () => {
       onOpenFile={() => {}}
       onOpenInTerminal={() => {}}
       onOpenPiTab={onOpenPiTab}
+      onPickSession={() => {}}
     />,
   );
   for (const pane of panes) pane.onOpenWorktree("/worktree");
@@ -95,4 +99,23 @@ it("opens a worktree with the profile of its tab", () => {
     ["/worktree", null],
     ["/worktree", "pi-work"],
   ]);
+});
+
+it("picks a session in the folder of its tab", () => {
+  panes.length = 0;
+  const onPickSession = vi.fn();
+  renderToString(
+    <PiStack
+      tabs={[piTab(1, "a"), piTab(2, "a")]}
+      activeId={1}
+      home={null}
+      onTitle={() => {}}
+      onOpenFile={() => {}}
+      onOpenInTerminal={() => {}}
+      onOpenPiTab={() => {}}
+      onPickSession={onPickSession}
+    />,
+  );
+  for (const pane of panes) pane.onPickSession(pane.cwd);
+  expect(onPickSession.mock.calls).toEqual([["/p1"], ["/p2"]]);
 });

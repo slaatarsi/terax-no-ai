@@ -1,7 +1,7 @@
 import type { GitBranchEntry } from "@/lib/native";
 import { homeRelativePath } from "@/lib/homeRelativePath";
 import { expect, it, vi } from "vitest";
-import { worktreeRows } from "./gitContext";
+import { projectLabel, worktreeRows } from "./gitContext";
 
 vi.mock("@/lib/native", () => ({ native: {} }));
 
@@ -78,4 +78,20 @@ it.each([
   ["C:\\work\\a", null, "C:/work/a"],
 ])("shortens %s with home %s", (path, home, expected) => {
   expect(homeRelativePath(path, home)).toBe(expected);
+});
+
+it.each([
+  ["/work/app", null, "app", ""],
+  ["/work/app/", "/work/app", "app", ""],
+  ["/work/app/src/lib", "/work/app", "app", "src/lib"],
+  ["c:\\Work\\App\\src", "C:/work/app", "app", "src"],
+  // A sibling with the same start, and a folder reached through a link.
+  ["/work/app-two", "/work/app", "app-two", ""],
+  ["/link/src", "/work/app", "src", ""],
+  ["/", null, "/", ""],
+])("names the project of %s in %s", (cwd, repoRoot, name, subfolder) => {
+  expect(projectLabel(cwd, repoRoot ? { repoRoot } : null)).toEqual({
+    name,
+    subfolder,
+  });
 });

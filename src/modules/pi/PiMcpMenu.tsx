@@ -27,8 +27,6 @@ import {
 } from "./lib/mcpServers";
 import { errorText, type PiRequest } from "./lib/view";
 
-const AMBER = "text-amber-600 dark:text-amber-400";
-
 /** Longer than the event batcher holds back the report before an answer. */
 const REPORT_DELAY_MS = 100;
 
@@ -114,7 +112,7 @@ export function PiMcpMenu({
   const { on, total, failed, needsAuth } = serverCounts(servers);
   const notes = [
     failed > 0 && { text: `${failed} failed`, color: "text-destructive" },
-    needsAuth > 0 && { text: "sign-in needed", color: AMBER },
+    needsAuth > 0 && { text: "sign-in needed", color: "text-warning" },
     changes.length > 0 && { text: `${changes.length} not applied`, color: "" },
   ].filter((note) => note !== false);
   const label =
@@ -134,10 +132,10 @@ export function PiMcpMenu({
           disabled={status !== "idle" && status !== "running"}
           aria-label={label}
           title={label}
-          className="max-w-full min-w-0 gap-1 rounded-md px-1.5 text-[length:inherit]"
+          className="min-w-0 shrink-[1e5] gap-1 rounded-md px-1.5 text-[length:inherit]"
         >
           <span className="truncate tabular-nums">
-            {total > 0 ? `MCP ${on} of ${total}` : statusText}
+            {total > 0 ? `MCP ${on}/${total}` : statusText}
             {notes.map(({ text, color }) => (
               <span key={text} className={color}>
                 , {text}
@@ -347,7 +345,7 @@ function ServerRow({
             className={cn(
               "block text-muted-foreground [overflow-wrap:anywhere]",
               status === "failed" && "text-destructive",
-              status === "needs-auth" && AMBER,
+              status === "needs-auth" && "text-warning",
             )}
           >
             {serverStateText(server, change)}
