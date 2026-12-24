@@ -8,11 +8,11 @@ If a guide conflicts with `TERAX.md`, `TERAX.md` wins.
 
 ## Fork and upstream boundaries
 
-- [README](../README.md) - product scope, source build, attribution, and upstream updater warning.
+- [README](../README.md) - product scope, source build, and attribution.
 - [Fork direction](../ROADMAP.md) - priorities and excluded AI features.
 - [Security](../SECURITY.md) - private reporting and inherited update/application identities.
 - Translated summaries are in [readme/](readme/README.fr.md); the root README carries the full build and distribution instructions.
-- Upstream releases, websites, signing sponsorship, and support channels are not fork distribution or support guarantees. The updater still targets upstream; do not accept those updates if you want to retain the fork.
+- Upstream releases, websites, signing sponsorship, and support channels are not fork distribution or support guarantees. The app has no updater.
 
 ## Getting started
 

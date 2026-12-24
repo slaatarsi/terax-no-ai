@@ -215,7 +215,6 @@ src/                        React frontend
     tabs/                   Tab/split model
     terminal/               Ghostty sessions, OSC handlers, GPU/WebGL rendering
     theme/                  Custom theme engine and presets
-    updater/                Auto-updater UI
     workspace/              Workspace environment switching
 ```
 

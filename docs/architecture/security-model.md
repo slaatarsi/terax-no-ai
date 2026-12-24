@@ -16,7 +16,7 @@ Terax runs user-selected shells and tools and reads and writes local files. It h
 
 ## Fork distribution boundary
 
-This is the independently modified [slaatarsi/terax-no-ai](https://github.com/slaatarsi/terax-no-ai) fork of [crynta/terax-ai](https://github.com/crynta/terax-ai). The updater endpoint, verification key, and application identities remain inherited from upstream. An authenticated upstream update can still replace this AI-free version; signature validity is not fork provenance. See [SECURITY.md](../../SECURITY.md) for reporting and distribution limitations.
+This is the independently modified [slaatarsi/terax-no-ai](https://github.com/slaatarsi/terax-no-ai) fork of [crynta/terax-ai](https://github.com/crynta/terax-ai). The app has no updater, so it never fetches upstream releases. Application identities remain inherited from upstream. See [SECURITY.md](../../SECURITY.md) for reporting and distribution limitations.
 
 ## Removed AI data
 

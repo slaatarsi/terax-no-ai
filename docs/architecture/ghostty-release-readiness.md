@@ -31,7 +31,6 @@ release readiness.
 | Linux (WebKitGTK 4.1) | Package install, WebGPU or WebGL path, `terax-pty` POST bodies, IME, resize. |
 | Long sessions | A multi-hour daily-use run with streaming CLI/TUI workloads on the release build; memory must return to its floor after tab switches, drags and occlusion. |
 | Accessibility | VoiceOver smoke test (the terminal input holds a selected placeholder character). |
-| Updater | Establish fork-specific release endpoints, signing/verification keys, and application identity policy; validate signed fork artifacts and upgrades. The current endpoint still targets upstream and can replace this fork. |
 
 ## Platform configuration
 

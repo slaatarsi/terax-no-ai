@@ -13,7 +13,7 @@ Include the affected commit, OS and architecture, impact, and minimal reproducti
 - Rust backend: PTY lifecycle, filesystem access, Git commands, workspace authorization, IPC, and plugins.
 - Frontend handling of untrusted terminal output, file content, links, and preview navigation.
 - Authenticated local CLI control and Windows Explorer integration.
-- Packaging, release provenance, and updater configuration.
+- Packaging, and release provenance.
 
 Report dependency vulnerabilities to their maintainers as well. Terax cannot protect against an already-compromised host or commands deliberately run with your permissions.
 

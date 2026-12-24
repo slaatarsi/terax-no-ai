@@ -2,7 +2,7 @@ pub mod modules;
 
 #[cfg(target_os = "macos")]
 use modules::app_menu;
-use modules::{control, fs, git, history, lsp, pi, pty, shell, vibrancy, workspace};
+use modules::{control, fs, git, history, local_update, lsp, pi, pty, shell, vibrancy, workspace};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -273,8 +273,6 @@ pub fn run() {
         .menu(app_menu::build)
         .on_menu_event(app_menu::handle_event);
     builder
-        .plugin(tauri_plugin_process::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
         // Skip restoring VISIBLE — frontend calls window.show() after first
         // paint so the user never sees a transparent window-shadow flash on
         // Windows/Linux.
@@ -330,6 +328,7 @@ pub fn run() {
         .manage(history::HistoryState::default())
         .manage(lsp::LspState::default())
         .manage(pi::PiState::default())
+        .manage(local_update::LocalUpdateState::default())
         .manage(fs::supersede::Supersede::default())
         .manage(fs::index::FileIndexState::default())
         .manage({
@@ -423,6 +422,8 @@ pub fn run() {
             history::history_commands,
             history::history_record,
             history::history_list,
+            local_update::local_update_check,
+            local_update::local_update_install,
             vibrancy::window_backdrop_kind,
             vibrancy::window_set_backdrop,
             modules::window_presentation::window_presentation_state,
@@ -445,6 +446,10 @@ pub fn run() {
                     if let Some(state) = app.try_state::<pty::PtyState>() {
                         state.destroy_webview(&label);
                     }
+                    // Another open window would keep the app running.
+                    if label == "main" && local_update::is_pending(app) {
+                        app.exit(0);
+                    }
                 }
                 // Servers exit on stdin EOF, but destructors are not guaranteed
                 // on process exit; kill explicitly.
@@ -460,6 +465,7 @@ pub fn run() {
                     if let Some(state) = app.try_state::<control::ControlState>() {
                         state.shutdown();
                     }
+                    local_update::run_pending(app);
                 }
                 // macOS delivers "Open With" files here, not as argv (cold and
                 // warm start, several at once). Seed the drain-once state and
