@@ -18,6 +18,7 @@ import {
   diffLineKind,
   type PiDiffLineKind,
   type PiToolSection,
+  resultImages,
   toolDetails,
   toolPath,
 } from "./lib/toolDetails";
@@ -106,7 +107,28 @@ export const PiToolRow = memo(function PiToolRow({
           running={state === "running"}
         />
       </CollapsibleContent>
+      <PiToolImages name={name} args={args} run={run} />
     </Collapsible>
+  );
+});
+
+/** The images a tool returned, such as an image file that Pi read. */
+export const PiToolImages = memo(function PiToolImages({
+  name,
+  args,
+  run,
+}: Pick<Props, "name" | "args" | "run">) {
+  return resultImages(run?.result ?? run?.partialResult).map(
+    ({ data, mimeType }, index) => (
+      <img
+        // biome-ignore lint/suspicious/noArrayIndexKey: result images have no ID and keep their order.
+        key={index}
+        src={`data:${mimeType};base64,${data}`}
+        alt={toolPath(name, args) ?? `Result of ${name}`}
+        decoding="async"
+        className="mt-1.5 ml-[18px] block max-h-80 max-w-[min(32rem,calc(100%-18px))] rounded border border-border/60"
+      />
+    ),
   );
 });
 
@@ -126,7 +148,10 @@ function ToolDetails({
       {output ? (
         <Section section={output} fromEnd={name === "bash"} />
       ) : (
-        !running && <p className="text-muted-foreground">No output</p>
+        !running &&
+        resultImages(run?.result).length === 0 && (
+          <p className="text-muted-foreground">No output</p>
+        )
       )}
     </>
   );
