@@ -51,6 +51,25 @@ export function selectableModels({ models }: PiModelOptions): PiModelOption[] {
   return scoped.length > 0 ? scoped : models;
 }
 
+export type PiModelGroup = { provider: string; models: PiModelOption[] };
+
+/** The models that match every word of the query, by provider, in their order. */
+export function groupModels(
+  models: PiModelOption[],
+  query: string,
+): PiModelGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const groups = new Map<string, PiModelOption[]>();
+  for (const model of models) {
+    const text = `${modelKey(model)} ${modelName(model)}`.toLowerCase();
+    if (!words.every((word) => text.includes(word))) continue;
+    const group = groups.get(model.provider);
+    if (group) group.push(model);
+    else groups.set(model.provider, [model]);
+  }
+  return [...groups].map(([provider, models]) => ({ provider, models }));
+}
+
 export type PiModelsChange = {
   defaultModel?: { provider: string; id: string };
   /** Null removes the model's own default. */

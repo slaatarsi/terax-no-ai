@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { initialConversation, reduceConversation } from "./conversation";
 import {
+  groupModels,
+  type PiModelOption,
   type PiModelOptions,
   requestModelOptions,
   selectableModels,
@@ -45,6 +47,30 @@ it("offers the scoped models, or all of them without a scope", () => {
     } as PiModelOptions).map(({ id }) => id);
   expect(ids([true, false])).toEqual(["0"]);
   expect(ids([false, false])).toEqual(["0", "1"]);
+});
+
+it("groups the models by provider and finds them by name, ID and provider", () => {
+  const option = (provider: string, id: string, name?: string) =>
+    ({ provider, id, name }) as PiModelOption;
+  const models = [
+    option("openai", "gpt-5", "GPT Five"),
+    option("anthropic", "opus-4", "Claude Opus"),
+    option("openai", "o3"),
+  ];
+  const find = (query: string) =>
+    groupModels(models, query).map(({ provider, models }) => [
+      provider,
+      ...models.map(({ id }) => id),
+    ]);
+  expect(find(" ")).toEqual([
+    ["openai", "gpt-5", "o3"],
+    ["anthropic", "opus-4"],
+  ]);
+  expect(find("claude")).toEqual([["anthropic", "opus-4"]]);
+  expect(find("GPT-5")).toEqual([["openai", "gpt-5"]]);
+  expect(find("openai")).toEqual([["openai", "gpt-5", "o3"]]);
+  expect(find("five openai")).toEqual([["openai", "gpt-5"]]);
+  expect(find("mistral")).toEqual([]);
 });
 
 it("applies the default effort of a chosen model, or else the general one", async () => {
