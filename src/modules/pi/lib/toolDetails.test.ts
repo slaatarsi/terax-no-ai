@@ -3,6 +3,7 @@ import type { PiToolRun } from "./conversation";
 import {
   diffLineKind,
   limitText,
+  resultImages,
   resultText,
   toolDetails,
   toolInput,
@@ -93,11 +94,14 @@ it("reads diff lines", () => {
 
 it("reads results of any shape", () => {
   const image = { type: "image", data: "", mimeType: "image/png" };
-  expect(resultText({ content: [...text("a").content, image, null, 3] })).toBe(
-    "a\n[image]",
-  );
+  const mixed = {
+    content: [...text("a").content, image, { type: "image" }, null, 3],
+  };
+  expect(resultText(mixed)).toBe("a");
+  expect(resultImages(mixed)).toEqual([image]);
   for (const result of [null, undefined, "x", {}, { content: 4 }]) {
     expect(resultText(result)).toBe("");
+    expect(resultImages(result)).toEqual([]);
   }
 });
 

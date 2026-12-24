@@ -23,7 +23,7 @@ Implementation is not proof of release readiness. See the [release gates](docs/a
 - Fix reproducible terminal, explorer, and Git bugs with regression coverage.
 - Verify rendering, shell behavior, and resource usage on macOS, Linux, Windows, and WSL.
 - Keep documentation and translations aligned with this fork.
-- Establish fork-specific release, update, signing, and application-identity configuration before claiming independent packaged distribution. The updater currently targets upstream; see the [README warning](README.md#installation-and-updates).
+- Establish fork-specific release, signing, and application-identity configuration before claiming independent packaged distribution. The app has no updater; see the [README](README.md#installation-and-updates).
 
 These are direction and validation priorities, not promised features or delivery dates.
 

@@ -1,4 +1,5 @@
 import { type PiToolRun, stripAnsi } from "./conversation";
+import type { PiImageContent } from "./protocol";
 
 export type PiToolSection = {
   label: "Command" | "Content" | "Changes" | "Arguments" | "Output";
@@ -80,12 +81,22 @@ export function resultText(result: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
     .map((part) => {
-      if (field(part, "type") === "image") return "[image]";
       const text = field(part, "text");
       return typeof text === "string" ? text : "";
     })
     .filter(Boolean)
     .join("\n");
+}
+
+export function resultImages(result: unknown): PiImageContent[] {
+  const content = field(result, "content");
+  if (!Array.isArray(content)) return [];
+  return content.filter(
+    (part): part is PiImageContent =>
+      field(part, "type") === "image" &&
+      typeof field(part, "data") === "string" &&
+      typeof field(part, "mimeType") === "string",
+  );
 }
 
 export type PiDiffLineKind = "added" | "removed" | "context";

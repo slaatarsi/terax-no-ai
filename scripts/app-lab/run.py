@@ -186,7 +186,6 @@ def build(args, source: Path, output: Path, target_dir: Path) -> Path:
         "productName": PRODUCT_NAME,
         "identifier": IDENTIFIER,
         "build": {"beforeBuildCommand": "", "frontendDist": str(dist)},
-        "bundle": {"createUpdaterArtifacts": False},
     }))
     env = {**os.environ, "TERAX_BENCH": "1", "TERAX_BENCH_IDENTIFIER": IDENTIFIER, "CARGO_TARGET_DIR": str(target_dir)}
     started = time.monotonic()

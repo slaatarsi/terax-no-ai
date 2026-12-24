@@ -62,6 +62,22 @@ it("is one closed line without the details", () => {
   expect(html).not.toContain("failed");
 });
 
+it("shows the images of a closed line", () => {
+  const image = { type: "image" as const, data: "QUJD", mimeType: "image/png" };
+  const read = step(
+    "1",
+    "read",
+    { path: "shot.png" },
+    { result: { content: [image] } },
+  );
+  const html = render([thought, read], {});
+  expect(html).toContain('src="data:image/png;base64,QUJD"');
+  expect(html).toContain('alt="shot.png"');
+  const all = render([read], { expanded: true });
+  expect(all.match(/<img/g)).toHaveLength(1);
+  expect(all).not.toContain("No output");
+});
+
 it("links the changed files once the work is over", () => {
   const html = render(edits, {});
   expect(html).toContain('title="C:\\work\\one.ts"');

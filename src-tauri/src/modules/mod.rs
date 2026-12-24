@@ -6,6 +6,7 @@ pub mod control;
 pub mod fs;
 pub mod git;
 pub mod history;
+pub mod local_update;
 pub mod lsp;
 pub mod pi;
 pub mod proc;

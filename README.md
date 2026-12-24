@@ -58,7 +58,7 @@ Screenshots are inherited from upstream and may not exactly match this fork's cu
 
 Build this fork from source using the instructions below. Do not use upstream installers, `terax-bin`, or the upstream Nix package expecting this AI-free version. No fork-specific signed installer or release availability is guaranteed here.
 
-> **Update warning:** the current updater configuration still points to `crynta/terax-ai` releases and uses the upstream verification key. Accepting an upstream update may replace this fork with the upstream version. Do not accept those updates if you want to keep this AI-free fork. This documentation update does not change updater configuration, application identity, or signing.
+This fork has no updater: it never checks for, offers, or installs upstream releases. To update on Windows, run `pnpm release:local` in your checkout. An app installed from such a build then offers the new one under Settings > About > Install update. Nothing is downloaded.
 
 Windows shell detection uses `pwsh.exe`, then `powershell.exe`, then `cmd.exe`. Windows Explorer integration is implemented, but signed-install acceptance remains pending; see [Windows Explorer integration](docs/architecture/windows-explorer.md).
 
