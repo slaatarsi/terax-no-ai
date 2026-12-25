@@ -17,6 +17,7 @@ import {
   setDefaultWorkspaceEnv,
   setExplorerGitDecorations,
   setPiExpandWork,
+  setPiTerminalFont,
   setPiFontSize,
   setPiFontWeight,
   setRestoreWindowState,
@@ -106,6 +107,7 @@ export function GeneralSection() {
   const terminalFontSize = usePreferencesStore((s) => s.terminalFontSize);
   const piFontSize = usePreferencesStore((s) => s.piFontSize);
   const piFontWeight = usePreferencesStore((s) => s.piFontWeight);
+  const piTerminalFont = usePreferencesStore((s) => s.piTerminalFont);
   const piExpandWork = usePreferencesStore((s) => s.piExpandWork);
   const terminalScrollback = usePreferencesStore((s) => s.terminalScrollback);
   const confirmCloseRunningTerminal = usePreferencesStore(
@@ -494,6 +496,15 @@ export function GeneralSection() {
 
       <div className="flex flex-col gap-3">
         <Label>Pi tab</Label>
+        <SettingRow
+          title="Use terminal font"
+          description="Show Pi tabs in the font and letter spacing of the terminal. Off uses the interface font."
+        >
+          <Switch
+            checked={piTerminalFont}
+            onCheckedChange={(v) => void setPiTerminalFont(v)}
+          />
+        </SettingRow>
         <SettingRow title="Font size" description="Text size in Pi tabs.">
           <Select
             value={String(piFontSize)}

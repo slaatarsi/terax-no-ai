@@ -194,17 +194,12 @@ export const LEVEL_WORDS = { warning: "high", critical: "critical" } as const;
 export type PiUsagePart = { label: string; text: string };
 
 /** Set by the pi-claude-subscription-connector extension. */
-const ACCOUNT_USAGE_KEY = "0-claude-max";
+export const ACCOUNT_USAGE_KEY = "0-claude-max";
 
-/**
- * Splits out the percentages of the account usage. Other status texts stay
- * whole: their percentages may count what is left instead of what is used.
- */
-export function statusParts(
-  key: string,
+/** Splits out the percentages of the account usage. */
+export function quotaParts(
   text: string,
 ): { text: string; level?: PiUsageLevel }[] {
-  if (key !== ACCOUNT_USAGE_KEY) return [{ text }];
   return text
     .split(/(\d+%)/)
     .filter(Boolean)
@@ -213,16 +208,6 @@ export function statusParts(
         ? { text: part, level: usageLevel(Number.parseInt(part, 10)) }
         : { text: part },
     );
-}
-
-/** The limits of the account usage that are nearly used up; "" if none is. */
-export function highQuotas(key: string, text: string): string {
-  return text
-    .split(" · ")
-    .filter((quota) =>
-      statusParts(key, quota).some(({ level }) => level && level !== "ok"),
-    )
-    .join(" · ");
 }
 
 /** The token and cost figures of Pi's own footer, in the same order. */

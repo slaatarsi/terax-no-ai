@@ -1,6 +1,12 @@
 export type MediaPreviewKind = "image" | "video" | "audio" | "pdf";
 
-const IMAGE_EXT = ["png", "jpg", "jpeg", "gif", "webp", "svg", "ico"];
+const IMAGE_EXT = [
+  ..."png apng jpg jpeg jfif pjpeg pjp gif webp avif bmp svg ico cur".split(
+    " ",
+  ),
+  // Only some webviews show these; the others say so.
+  ..."tif tiff heic heif jxl".split(" "),
+];
 const VIDEO_EXT = ["mp4", "webm", "ogg", "mov"];
 const AUDIO_EXT = ["mp3", "wav", "flac", "aac", "m4a"];
 

@@ -2,7 +2,8 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useState } from "react";
+import { PiImageButton } from "./PiImageButton";
 
 export type PiImage = { path: string; file: File };
 
@@ -46,19 +47,18 @@ export function PiAttachments({ images, saving, onRemove }: Props) {
 
 /** Its object URL exists only while it is on the page. */
 function Thumbnail({ file }: { file: File }) {
-  const ref = useRef<HTMLImageElement>(null);
+  const [src, setSrc] = useState<string>();
   useLayoutEffect(() => {
     const url = URL.createObjectURL(file);
-    if (ref.current) ref.current.src = url;
+    setSrc(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
   return (
-    <img
-      ref={ref}
+    <PiImageButton
+      src={src}
       alt={file.name}
-      title={file.name}
-      decoding="async"
-      className="size-full rounded-md border border-pi-border object-cover text-xs"
+      className="size-full rounded-md border-pi-border"
+      imageClassName="size-full object-cover text-xs"
     />
   );
 }

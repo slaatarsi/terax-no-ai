@@ -12,7 +12,6 @@ export type SelectModifiers = { shift: boolean; mod: boolean };
 
 export type RowActions = {
   toggle: (path: string) => void;
-  beginRename: (path: string) => void;
   commitRename: (newName: string) => void | Promise<void>;
   cancelRename: () => void;
 };
@@ -28,9 +27,8 @@ export type EntryRowProps = {
   isSelected: boolean;
   isRenaming: boolean;
   isDropTarget?: boolean;
-  /** True when more than one row is selected: rename doesn't generalize to
-   * a batch, so double-click-to-rename is disabled while it's active. */
-  multiSelectActive?: boolean;
+  /** Waits on the clipboard to be moved. */
+  isCut?: boolean;
   onOpenFile: (path: string, pin?: boolean) => void;
   onSelectPath: (path: string, modifiers: SelectModifiers) => void;
   gitStatusCode?: GitStatusCode | null;
@@ -49,7 +47,7 @@ function EntryRowImpl(props: EntryRowProps) {
     isSelected,
     isRenaming,
     isDropTarget = false,
-    multiSelectActive = false,
+    isCut = false,
     onOpenFile,
     onSelectPath,
     gitStatusCode,
@@ -102,9 +100,7 @@ function EntryRowImpl(props: EntryRowProps) {
       type="button"
       data-fs-path={path}
       onClick={handleClick}
-      onDoubleClick={() =>
-        !isDir && !multiSelectActive && actions.beginRename(path)
-      }
+      onDoubleClick={() => !isDir && onOpenFile(path, true)}
       className={cn(
         "group flex h-6 w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm px-1.5 text-left text-[13px] transition-colors hover:bg-accent/70",
         isSelected
@@ -112,6 +108,7 @@ function EntryRowImpl(props: EntryRowProps) {
           : gitignored
             ? "text-muted-foreground/70"
             : "text-foreground/85",
+        isCut && "opacity-50",
         isDropTarget && "bg-primary/10 ring-1 ring-inset ring-primary/60",
       )}
       style={{ paddingLeft }}

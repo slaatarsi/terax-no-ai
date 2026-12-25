@@ -3,6 +3,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 import { ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, useContext, useState } from "react";
@@ -15,7 +16,12 @@ import {
 } from "./lib/activity";
 import { PiOpenFileContext } from "./lib/openFile";
 import { formatDuration } from "./lib/toolDetails";
-import { PiToolImages, PiToolRow, PiToolStateIcon } from "./PiToolRow";
+import {
+  PiToolImages,
+  PiToolRow,
+  PiToolStateIcon,
+  WORK_STYLE,
+} from "./PiToolRow";
 
 /** Open with "Show all work"; other tools only when they fail. */
 const OPEN_TOOLS = new Set(["read", "write", "edit", "bash"]);
@@ -38,7 +44,12 @@ export function PiActivity({ steps, active }: PiActivitySegment) {
   return (
     <Collapsible className="group/activity flex min-w-0 flex-col gap-1.5 text-xs text-pi-muted">
       {/* The padding hangs over, so that the icon lines up with the text. */}
-      <CollapsibleTrigger className="group -mx-1.5 flex min-h-7 max-w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 self-start rounded-md px-1.5 text-pi-secondary outline-none hover:bg-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+      <CollapsibleTrigger
+        className={cn(
+          "group -mx-1.5 flex min-h-7 max-w-[calc(100%+0.75rem)] min-w-0 items-center gap-2 self-start rounded-md px-1.5 text-pi-secondary outline-none hover:bg-accent/50 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+          failed === 0 && [WORK_STYLE, "focus-visible:opacity-100"],
+        )}
+      >
         <PiToolStateIcon
           state={running ? "running" : failed > 0 ? "failed" : "done"}
         />
@@ -166,8 +177,12 @@ const ThinkingRow = memo(function ThinkingRow({
 }) {
   const [toggled, setToggled] = useState<boolean | null>(null);
   return (
-    <Collapsible open={toggled ?? open} onOpenChange={setToggled}>
-      <CollapsibleTrigger className="group flex items-center gap-1.5 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
+    <Collapsible
+      open={toggled ?? open}
+      onOpenChange={setToggled}
+      className={WORK_STYLE}
+    >
+      <CollapsibleTrigger className="group flex items-center gap-1.5 rounded text-xs text-pi-muted outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50">
         <HugeiconsIcon
           icon={ArrowRight01Icon}
           size={12}
@@ -175,7 +190,7 @@ const ThinkingRow = memo(function ThinkingRow({
         />
         Thinking
       </CollapsibleTrigger>
-      <CollapsibleContent className="mt-1 ml-1.5 max-w-[42em] border-l border-border/60 pl-3 text-xs leading-[1.6] whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+      <CollapsibleContent className="mt-1 ml-1.5 max-w-[42em] border-l border-border/60 pl-3 text-xs leading-[1.6] whitespace-pre-wrap text-pi-muted [overflow-wrap:anywhere]">
         {text}
       </CollapsibleContent>
     </Collapsible>

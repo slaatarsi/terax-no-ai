@@ -14,7 +14,7 @@ Vite prints another port if 5198 is taken.
 
 | Parameter | Values | Default |
 | --- | --- | --- |
-| `state` | `empty` `talk` `work` `running` `failed` `question` `queued` `compacting` `retrying` `exited` `sequence` `status` `long` `wide` `heavy` `backlog` `stream` | `talk` |
+| `state` | `empty` `talk` `work` `running` `failed` `question` `queued` `compacting` `retrying` `exited` `sequence` `sequence-long` `sequence-subagents` `lanes` `subagents` `status` `long` `wide` `heavy` `backlog` `stream` | `talk` |
 | `theme` | the ID of a built-in theme | `terax-default` |
 | `mode` | `dark` `light` | `dark` |
 | `width` | width of the pane in pixels | `1100` |

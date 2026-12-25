@@ -14,6 +14,7 @@ import type {
 } from "@/modules/pi/lib/protocol";
 import { SEQUENCE_KEY } from "@/modules/pi/lib/sequence";
 import { STARTUP_KEY } from "@/modules/pi/lib/startup";
+import { SUBAGENTS_KEY } from "@/modules/pi/lib/subagents";
 
 export const HOME = "C:/Users/dev";
 export const CWD = `${HOME}/projects/terax`;
@@ -501,6 +502,137 @@ const sequence = (): Events => [
   ...say("I read the spec and start with the prompt box."),
 ];
 
+const lanes = (): Events => [
+  ...user("Split the work into lanes."),
+  ...widget(SEQUENCE_KEY, {
+    id: "lanes",
+    kind: "lanes",
+    template: "implement",
+    status: "running",
+    startedAt: minutesAgo(24),
+    steps: [
+      {
+        id: "feat/search-index",
+        status: "published",
+        startedAt: minutesAgo(24),
+        endedAt: minutesAgo(3),
+        prUrl: "https://example.com/pull/12",
+      },
+      {
+        id: "feat/search-results-page",
+        status: "running",
+        startedAt: minutesAgo(24),
+        progress: { done: 1, total: 4, current: "02-result-row" },
+      },
+      {
+        id: "fix/slow-query",
+        status: "failed",
+        startedAt: minutesAgo(24),
+        endedAt: minutesAgo(9),
+        reason: "Validation failed: pnpm test",
+      },
+      { id: "chore/docs", status: "pending" },
+    ],
+  }),
+];
+
+const longSequence = (): Events =>
+  widget(SEQUENCE_KEY, {
+    id: "long",
+    kind: "specs",
+    template: "implement",
+    status: "paused",
+    startedAt: minutesAgo(90),
+    steps: Array.from({ length: 20 }, (_, n) => ({
+      id: `${String(n + 1).padStart(2, "0")}-spec`,
+      status: n < 13 ? "completed" : n === 13 ? "paused" : "pending",
+      attempts: n < 14 ? 1 : 0,
+      startedAt: minutesAgo(90 - n * 5),
+      endedAt: minutesAgo(85 - n * 5),
+    })),
+  });
+
+const subagents = (): Events => {
+  const secondsAgo = (seconds: number) => Date.now() - seconds * 1000;
+  const step = (id: string, fields: object) => ({ id, kind: "step", ...fields });
+  const snapshot = {
+    version: 1,
+    omitted: { runs: 0, children: 0 },
+    runs: [
+      {
+        id: "w",
+        kind: "workflow",
+        label: "scout, reviewer",
+        state: "running",
+        startedAt: secondsAgo(130),
+        children: [
+          step("map", {
+            label: "Map the terminal code",
+            state: "complete",
+            startedAt: secondsAgo(130),
+            endedAt: secondsAgo(62),
+            activity: { toolCount: 14 },
+            model: "anthropic/claude-haiku-5-5",
+          }),
+          step("review", {
+            label: "reviewer",
+            state: "running",
+            startedAt: secondsAgo(61),
+            progressText:
+              "Checking that every caller of the scroll helper restores its anchor after a resize",
+            activity: { toolCount: 6 },
+            model: "openai-codex/gpt-6.2-sol",
+          }),
+          step("fix", { label: "Apply the fixes", state: "queued" }),
+        ],
+      },
+      {
+        id: "a",
+        kind: "subagent",
+        label: "worker",
+        state: "running",
+        startedAt: secondsAgo(18),
+        children: [
+          step("step:0", {
+            label: "worker",
+            state: "running",
+            startedAt: secondsAgo(18),
+            activity: { currentTool: "bash", toolCount: 1 },
+            model: "openai-codex/gpt-6.2-sol",
+            children: [
+              {
+                id: "n",
+                kind: "subagent",
+                label: "scout",
+                state: "running",
+                startedAt: secondsAgo(7),
+                activity: { state: "needs_attention" },
+              },
+            ],
+          }),
+        ],
+      },
+      {
+        id: "f",
+        kind: "subagent",
+        label: "tester",
+        state: "failed",
+        startedAt: secondsAgo(12),
+        endedAt: secondsAgo(4),
+      },
+    ],
+  };
+  return [
+    {
+      type: "extension_ui_request",
+      id: SUBAGENTS_KEY,
+      method: "setWidget",
+      widgetKey: SUBAGENTS_KEY,
+      widgetLines: [`PI_SUBAGENT_ASYNC_JSON:${JSON.stringify(snapshot)}`],
+    },
+  ];
+};
+
 const history = (count: number): Events =>
   Array.from({ length: count }, (_, index) => {
     const id = `h${index + 1}`;
@@ -630,6 +762,10 @@ export function fixture(
         },
       ]),
     sequence: () => replay(session, sequence()),
+    lanes: () => replay(session, lanes()),
+    "sequence-long": () => replay(session, talk, longSequence()),
+    "sequence-subagents": () => replay(session, sequence(), subagents()),
+    subagents: () => replay(session, talk, subagents()),
     status: () => replay(session, workRun, status),
     long: () => replay(session, history(300)),
     stream: () => replay(session, history(100), RUN, user("Explain it all.")),

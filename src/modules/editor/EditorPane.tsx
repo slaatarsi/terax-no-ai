@@ -52,7 +52,7 @@ import { FORCE_READ_LIMIT, useDocument } from "./lib/useDocument";
 import { useEditorThemeExt } from "./lib/useEditorThemeExt";
 import { initVimGlobals, vimHandlersExtension } from "./lib/vim";
 import { mediaPreviewKind } from "./lib/mediaPreview";
-import { MediaPreview } from "./MediaPreview";
+import { ImagePreview, MediaPreview } from "./MediaPreview";
 
 initVimGlobals();
 
@@ -501,17 +501,9 @@ export const EditorPane = memo(
         return (
           <div className="flex h-full min-h-0 flex-col items-center justify-center bg-background p-4 overflow-auto">
             {isImage && (
-              <img
+              <ImagePreview
                 src={assetUrl}
-                loading="lazy"
-                decoding="async"
-                className="max-w-full max-h-full object-contain rounded-md border border-border shadow-sm"
-                style={{
-                  backgroundImage:
-                    "conic-gradient(var(--muted) 0.25turn, transparent 0.25turn 0.5turn, var(--muted) 0.5turn 0.75turn, transparent 0.75turn)",
-                  backgroundSize: "20px 20px",
-                }}
-                alt={path.split("/").pop()}
+                name={path.split("/").pop() ?? path}
               />
             )}
             {(kind === "video" || kind === "audio") && (

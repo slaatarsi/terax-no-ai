@@ -10,8 +10,10 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  type Ref,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -29,22 +31,21 @@ import {
   isAtEnd,
   promptTarget,
 } from "./lib/scroll";
-import { type PiSequenceRun, stepPrompt } from "./lib/sequence";
+import { stepPrompt } from "./lib/sequence";
 import { followsOutput, groupPromptBlocks } from "./lib/view";
-import {
-  CONVERSATION_COLUMN,
-  PiModelNamesContext,
-  PromptBlock,
-} from "./PiMessage";
-import { PiSequenceControls } from "./PiSequenceActions";
-import { PiSequenceBar } from "./PiSequenceBar";
+import { PiModelNamesContext, PromptBlock, REPLY_COLUMN } from "./PiMessage";
 import { PiStepJumpContext } from "./PiSequenceCard";
+
+export type PiConversationHandle = {
+  /** Scrolls to the prompt of a spec, or to the card of the newest run. */
+  showStep: (run: string, id: string) => void;
+};
 
 type Props = {
   conversation: PiConversation;
   /** Must be stable: every block is drawn again when it changes. */
   onOpenInTerminal: (command: string) => void;
-  onSend: (text: string) => Promise<void>;
+  ref?: Ref<PiConversationHandle>;
   /** Shown after the last block: start, empty and exit states. */
   children: ReactNode;
 };
@@ -84,18 +85,10 @@ function useStepPrompts(items: PiConversation["items"]): PiUserItem[] {
   return next;
 }
 
-function newestRun(items: PiConversation["items"]): PiSequenceRun | null {
-  for (let index = items.length - 1; index >= 0; index--) {
-    const item = items[index];
-    if (item.kind === "sequence") return item.run;
-  }
-  return null;
-}
-
 export function PiConversationView({
   conversation,
   onOpenInTerminal,
-  onSend,
+  ref,
   children,
 }: Props) {
   const { items, tools, steering, followUp, status } = conversation;
@@ -110,7 +103,6 @@ export function PiConversationView({
     ...steering.map((text) => ({ kind: "Steering", text })),
     ...followUp.map((text) => ({ kind: "Follow-up", text })),
   ];
-  const run = newestRun(items);
 
   const scrollerRef = useRef<HTMLElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
@@ -258,6 +250,18 @@ export function PiConversationView({
     [stepPrompts, jumpTo, toggleBlock],
   );
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      showStep: (run, id) => {
+        const jump = stepJump(run, id);
+        if (jump) jump();
+        else jumpTo("[data-sequence]");
+      },
+    }),
+    [stepJump, jumpTo],
+  );
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
       return;
@@ -268,107 +272,98 @@ export function PiConversationView({
   };
 
   return (
-    <PiSequenceControls
-      run={status === "exited" ? null : run}
-      exited={status === "exited"}
-      onSend={onSend}
-    >
-      <div className="relative min-h-0 flex-1">
-        <section
-          ref={scrollerRef}
-          aria-label="Pi conversation"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: the focus lets the keyboard scroll it.
-          tabIndex={0}
-          className="h-full overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
-          onScroll={onScroll}
-          onClickCapture={onClickCapture}
-          onKeyDown={onKeyDown}
-        >
-          <div ref={contentRef}>
-            <PiModelNamesContext value={names}>
-              <PiStepJumpContext value={stepJump}>
-                {blocks.map((block, index) => (
-                  <PromptBlock
-                    key={block.id}
-                    block={block}
-                    live={status === "running" && index === blocks.length - 1}
-                    open={toggled[block.id] ?? block.id === latestId}
-                    onToggle={toggleBlock}
-                    onOpenInTerminal={onOpenInTerminal}
-                  />
-                ))}
-              </PiStepJumpContext>
-            </PiModelNamesContext>
-            {queued.length > 0 && (
-              <ul
-                aria-label="Queued prompts"
-                className={cn(CONVERSATION_COLUMN, "py-3 select-text")}
-              >
-                {queued.map(({ kind, text }, index) => (
-                  <li
-                    // biome-ignore lint/suspicious/noArrayIndexKey: queued texts have no ID and can repeat.
-                    key={index}
-                    className="flex items-start gap-2 text-sm text-muted-foreground"
-                  >
-                    <span className="min-w-[5em] shrink-0 text-xs leading-5">
-                      {kind}
-                    </span>
-                    <p className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
-                      {text}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {children}
-          </div>
-        </section>
-        {!following && (
-          <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-md border border-border bg-popover p-1">
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="rounded-sm"
-              aria-label="Previous prompt"
-              title="Previous prompt"
-              disabled={!hasPrevious}
-              onClick={() => goToPrompt("previous")}
-            >
-              <HugeiconsIcon icon={ArrowUp01Icon} />
-            </Button>
-            <Button
-              size="icon-xs"
-              variant="ghost"
-              className="rounded-sm"
-              aria-label="Next prompt"
-              title="Next prompt"
-              disabled={!hasNext}
-              onClick={() => goToPrompt("next")}
-            >
-              <HugeiconsIcon icon={ArrowDown01Icon} />
-            </Button>
-            <Button
-              size="xs"
-              variant="ghost"
-              className="rounded-sm"
-              onClick={jumpToLatest}
-            >
-              {newActivity ? (
-                <span
-                  aria-hidden
-                  className="mx-0.5 size-1.5 rounded-full bg-primary"
+    <div className="relative min-h-0 flex-1">
+      <section
+        ref={scrollerRef}
+        aria-label="Pi conversation"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the focus lets the keyboard scroll it.
+        tabIndex={0}
+        className="h-full overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
+        onScroll={onScroll}
+        onClickCapture={onClickCapture}
+        onKeyDown={onKeyDown}
+      >
+        <div ref={contentRef}>
+          <PiModelNamesContext value={names}>
+            <PiStepJumpContext value={stepJump}>
+              {blocks.map((block, index) => (
+                <PromptBlock
+                  key={block.id}
+                  block={block}
+                  live={status === "running" && index === blocks.length - 1}
+                  open={toggled[block.id] ?? block.id === latestId}
+                  onToggle={toggleBlock}
+                  onOpenInTerminal={onOpenInTerminal}
                 />
-              ) : (
-                <HugeiconsIcon icon={ArrowDown02Icon} />
-              )}
-              {newActivity ? "New activity" : "Jump to latest"}
-            </Button>
-          </div>
-        )}
-      </div>
-      {run && (
-        <PiSequenceBar run={run} onShow={() => jumpTo("[data-sequence]")} />
+              ))}
+            </PiStepJumpContext>
+          </PiModelNamesContext>
+          {queued.length > 0 && (
+            <ul
+              aria-label="Queued prompts"
+              className={cn(REPLY_COLUMN, "py-3 select-text")}
+            >
+              {queued.map(({ kind, text }, index) => (
+                <li
+                  // biome-ignore lint/suspicious/noArrayIndexKey: queued texts have no ID and can repeat.
+                  key={index}
+                  className="flex items-start gap-2 text-sm text-muted-foreground"
+                >
+                  <span className="min-w-[5em] shrink-0 text-xs leading-5">
+                    {kind}
+                  </span>
+                  <p className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere] [unicode-bidi:plaintext]">
+                    {text}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+          {children}
+        </div>
+      </section>
+      {!following && (
+        <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-md border border-border bg-popover p-1">
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="rounded-sm"
+            aria-label="Previous prompt"
+            title="Previous prompt"
+            disabled={!hasPrevious}
+            onClick={() => goToPrompt("previous")}
+          >
+            <HugeiconsIcon icon={ArrowUp01Icon} />
+          </Button>
+          <Button
+            size="icon-xs"
+            variant="ghost"
+            className="rounded-sm"
+            aria-label="Next prompt"
+            title="Next prompt"
+            disabled={!hasNext}
+            onClick={() => goToPrompt("next")}
+          >
+            <HugeiconsIcon icon={ArrowDown01Icon} />
+          </Button>
+          <Button
+            size="xs"
+            variant="ghost"
+            className="rounded-sm"
+            onClick={jumpToLatest}
+          >
+            {newActivity ? (
+              <span
+                aria-hidden
+                className="mx-0.5 size-1.5 rounded-full bg-primary"
+              />
+            ) : (
+              <HugeiconsIcon icon={ArrowDown02Icon} />
+            )}
+            {newActivity ? "New activity" : "Jump to latest"}
+          </Button>
+        </div>
       )}
-    </PiSequenceControls>
+    </div>
   );
 }

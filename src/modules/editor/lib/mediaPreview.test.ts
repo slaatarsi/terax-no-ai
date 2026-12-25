@@ -19,7 +19,9 @@ describe("mediaPreviewKind", () => {
 
   it("detects image and pdf", () => {
     expect(mediaPreviewKind("img.png")).toBe("image");
-    expect(mediaPreviewKind("photo.jpg")).toBe("image");
+    for (const name of ["photo.jpg", "A.JPEG", "b.webp", "c.avif", "d.bmp"]) {
+      expect(mediaPreviewKind(name)).toBe("image");
+    }
     expect(mediaPreviewKind("doc.pdf")).toBe("pdf");
   });
 

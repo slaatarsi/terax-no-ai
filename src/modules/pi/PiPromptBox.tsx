@@ -53,6 +53,8 @@ type Props = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
   status: PiConversation["status"];
   placeholder: string;
+  /** Sits on the upper edge of the box. */
+  above: ReactNode;
   /** At the left below the text. */
   toolbar: ReactNode;
   cwd: string;
@@ -69,6 +71,7 @@ export function PiPromptBox({
   inputRef,
   status,
   placeholder,
+  above,
   toolbar,
   cwd,
   visible,
@@ -266,6 +269,8 @@ export function PiPromptBox({
 
   return (
     <div className={cn(CONVERSATION_COLUMN, "shrink-0 pt-1 pb-3")}>
+      {/* Outside, so that the suggestions cover it and stay next to the text. */}
+      {above}
       <div className="relative">
         {open && (
           <PiSuggestionList

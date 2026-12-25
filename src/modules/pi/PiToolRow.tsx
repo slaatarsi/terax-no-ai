@@ -29,6 +29,7 @@ import {
 } from "./lib/toolDetails";
 import { type PiToolState, summarizeToolArgs, toolState } from "./lib/view";
 import { PiCopyButton } from "./PiCopyButton";
+import { PiImageButton } from "./PiImageButton";
 
 const STATES = {
   pending: {
@@ -73,6 +74,10 @@ export function PiToolStateIcon({ state }: { state: PiToolState }) {
   );
 }
 
+/** The work stands back behind the reply, until it is pointed at. */
+export const WORK_STYLE =
+  "opacity-70 hover:opacity-100 has-[:focus-visible]:opacity-100";
+
 type Props = {
   name: string;
   args: unknown;
@@ -96,13 +101,14 @@ export const PiToolRow = memo(function PiToolRow({
   const summary = summarizeToolArgs(args);
   const { label, className } = STATES[state];
   const durationMs = run?.durationMs ?? null;
+  const workStyle = state !== "failed" && WORK_STYLE;
   return (
     <Collapsible
       open={toggled ?? (open || state === "failed")}
       onOpenChange={setToggled}
       className="min-w-0 font-mono text-xs"
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className={cn("flex min-w-0 items-center gap-2", workStyle)}>
         <CollapsibleTrigger
           className={cn(
             "group flex items-center gap-2 rounded outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
@@ -150,7 +156,12 @@ export const PiToolRow = memo(function PiToolRow({
           )}
         </span>
       </div>
-      <CollapsibleContent className="mt-1 ml-1.5 flex flex-col gap-2 border-l border-border/60 pl-3 animate-in fade-in duration-(--dur-fast)">
+      <CollapsibleContent
+        className={cn(
+          "mt-1 ml-1.5 flex flex-col gap-2 border-l border-border/60 pl-3 animate-in fade-in duration-(--dur-fast)",
+          workStyle,
+        )}
+      >
         <ToolDetails name={name} args={args} run={run} state={state} />
       </CollapsibleContent>
       <PiToolImages name={name} args={args} run={run} />
@@ -166,13 +177,13 @@ export const PiToolImages = memo(function PiToolImages({
 }: Pick<Props, "name" | "args" | "run">) {
   return resultImages(run?.result ?? run?.partialResult).map(
     ({ data, mimeType }, index) => (
-      <img
+      <PiImageButton
         // biome-ignore lint/suspicious/noArrayIndexKey: result images have no ID and keep their order.
         key={index}
         src={`data:${mimeType};base64,${data}`}
         alt={toolPath(name, args) ?? `Result of ${name}`}
-        decoding="async"
-        className="mt-1.5 ml-[22px] block max-h-80 max-w-[min(32rem,calc(100%-22px))] rounded border border-border/60"
+        className="mt-1.5 ml-[22px] max-w-[min(32rem,calc(100%-22px))] border-border/60"
+        imageClassName="max-h-80 max-w-full"
       />
     ),
   );

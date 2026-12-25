@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { PiCommandInfo } from "./lib/protocol";
 import { type PiStartup, startupSections } from "./lib/startup";
-import { CONVERSATION_COLUMN } from "./PiMessage";
+import { REPLY_COLUMN } from "./PiMessage";
 
 type Props = {
   startup: PiStartup;
@@ -17,7 +17,7 @@ export function PiStartupRecap({ startup, commands, notices }: Props) {
     <section
       aria-label="Pi startup"
       className={cn(
-        CONVERSATION_COLUMN,
+        REPLY_COLUMN,
         "flex flex-col gap-3 pt-3 text-sm text-foreground/85 select-text",
       )}
     >

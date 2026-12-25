@@ -128,7 +128,11 @@ export type Preferences = {
   terminalFontSize: number;
   piFontSize: number;
   piFontWeight: string;
+  /** The font and letter spacing of the terminal instead of the interface. */
+  piTerminalFont: boolean;
   piExpandWork: boolean;
+  /** Desktop notifications when the Pi of a tab is done. */
+  piNotifications: boolean;
   terminalScrollback: number;
   confirmCloseRunningTerminal: boolean;
   lastWslDistro: string | null;
@@ -201,6 +205,8 @@ const KEY_TERMINAL_LETTER_SPACING = "terminalLetterSpacing";
 const KEY_TERMINAL_FONT_SIZE = "terminalFontSize";
 const KEY_PI_FONT_SIZE = "piFontSize";
 const KEY_PI_FONT_WEIGHT = "piFontWeight";
+const KEY_PI_TERMINAL_FONT = "piTerminalFont";
+const KEY_PI_NOTIFICATIONS = "piNotifications";
 const KEY_PI_EXPAND_WORK = "piExpandWork";
 const KEY_TERMINAL_SCROLLBACK = "terminalScrollback";
 const KEY_CONFIRM_CLOSE_RUNNING_TERMINAL = "confirmCloseRunningTerminal";
@@ -277,7 +283,9 @@ export const DEFAULT_PREFERENCES: Preferences = {
   terminalFontSize: TERMINAL_FONT_SIZE_DEFAULT,
   piFontSize: 15,
   piFontWeight: "normal",
+  piTerminalFont: true,
   piExpandWork: false,
+  piNotifications: true,
   terminalScrollback: TERMINAL_SCROLLBACK_DEFAULT,
   confirmCloseRunningTerminal: true,
   lastWslDistro: null,
@@ -386,6 +394,11 @@ export async function loadPreferences(): Promise<Preferences> {
     piFontWeight: coerceFontWeight(
       get<string>(KEY_PI_FONT_WEIGHT) ?? DEFAULT_PREFERENCES.piFontWeight,
     ),
+    piTerminalFont:
+      get<boolean>(KEY_PI_TERMINAL_FONT) ?? DEFAULT_PREFERENCES.piTerminalFont,
+    piNotifications:
+      get<boolean>(KEY_PI_NOTIFICATIONS) ??
+      DEFAULT_PREFERENCES.piNotifications,
     piExpandWork:
       get<boolean>(KEY_PI_EXPAND_WORK) ?? DEFAULT_PREFERENCES.piExpandWork,
     terminalScrollback: clampScrollback(
@@ -619,6 +632,14 @@ export async function setPiFontWeight(value: string): Promise<void> {
   await writePref(KEY_PI_FONT_WEIGHT, coerceFontWeight(value));
 }
 
+export async function setPiTerminalFont(value: boolean): Promise<void> {
+  await writePref(KEY_PI_TERMINAL_FONT, value);
+}
+
+export async function setPiNotifications(value: boolean): Promise<void> {
+  await writePref(KEY_PI_NOTIFICATIONS, value);
+}
+
 export async function setPiExpandWork(value: boolean): Promise<void> {
   await writePref(KEY_PI_EXPAND_WORK, value);
 }
@@ -745,6 +766,8 @@ export async function onPreferencesChange(
     [KEY_TERMINAL_FONT_SIZE]: "terminalFontSize",
     [KEY_PI_FONT_SIZE]: "piFontSize",
     [KEY_PI_FONT_WEIGHT]: "piFontWeight",
+    [KEY_PI_TERMINAL_FONT]: "piTerminalFont",
+    [KEY_PI_NOTIFICATIONS]: "piNotifications",
     [KEY_PI_EXPAND_WORK]: "piExpandWork",
     [KEY_TERMINAL_SCROLLBACK]: "terminalScrollback",
     [KEY_CONFIRM_CLOSE_RUNNING_TERMINAL]: "confirmCloseRunningTerminal",

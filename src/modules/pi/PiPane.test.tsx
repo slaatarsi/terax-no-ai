@@ -1,3 +1,4 @@
+import { usePreferencesStore } from "@/modules/settings/preferences";
 import { renderToString } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import {
@@ -12,6 +13,9 @@ import { PiPane, PiPaneView } from "./PiPane";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(), Channel: vi.fn() }));
 vi.mock("@/modules/workspace", () => ({ currentWorkspaceEnv: vi.fn() }));
 vi.mock("@/modules/markdown/markdown-code", () => ({ MarkdownCode: "code" }));
+vi.mock("@/modules/terminal/lib/useTerminalFont", () => ({
+  useTerminalFont: () => ({ fontFamily: "", fontSize: 14, fontWeight: "400" }),
+}));
 vi.mock("@/modules/terminal/ghostty/TerminalScreen", () => ({
   default: () => null,
 }));
@@ -475,10 +479,10 @@ it("shows a sequence run as a card with a jump to its prompts", () => {
   const running = sequence("running", ["completed", "running"]);
   expect(running).toContain("Sequence /implement</p>");
   expect(running).toContain("Running 2 of 2</p>");
-  const bar = running.indexOf('title="Show sequence"');
+  const bar = running.indexOf('aria-label="Sequence status"');
   expect(bar).toBeGreaterThan(running.indexOf('data-block="2"'));
   expect(bar).toBeLessThan(running.indexOf("<textarea"));
-  expect(render(talk)).not.toContain('title="Show sequence"');
+  expect(render(talk)).not.toContain('aria-label="Sequence status"');
   expect(running).toContain("animate-spin");
   expect(running).not.toContain(">Failed<");
   expect(running).not.toContain("Show output");
@@ -512,4 +516,18 @@ it("shows the MCP button in place of the adapter's status text", () => {
   expect(after).not.toContain(mcp);
 
   expect(button(render(talk))).toBeUndefined();
+});
+
+it("takes the font of the terminal only if the setting says so", () => {
+  // The server renderer reads the initial state of the store.
+  const initial = usePreferencesStore.getInitialState();
+  expect(render({})).toContain("font-family:");
+  initial.piTerminalFont = false;
+  try {
+    const html = render({});
+    expect(html).not.toContain("font-family:");
+    expect(html).not.toContain("letter-spacing:");
+  } finally {
+    initial.piTerminalFont = true;
+  }
 });

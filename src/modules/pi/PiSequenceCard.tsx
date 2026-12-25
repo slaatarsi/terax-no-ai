@@ -48,7 +48,7 @@ export const FOCUS =
 export const CARD =
   "flex min-w-0 flex-col gap-2 rounded-md border border-border/60 px-3 py-2.5 text-xs";
 
-const STATES: Record<
+export const STATES: Record<
   PiSequenceStepState,
   { word: string; bar: string; color: string; icon: typeof Tick02Icon | null }
 > = {
@@ -367,7 +367,7 @@ export function Link({
   );
 }
 
-function Elapsed({
+export function Elapsed({
   startedAt,
   endedAt,
   running,

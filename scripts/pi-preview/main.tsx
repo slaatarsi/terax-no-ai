@@ -8,6 +8,7 @@ import {
 import type { PiCommand } from "@/modules/pi/lib/protocol";
 import type { PiRequest } from "@/modules/pi/lib/view";
 import { PiPaneView } from "@/modules/pi/PiPane";
+import { ThemeProvider } from "@/modules/theme";
 import { applyTheme } from "@/modules/theme/applyTheme";
 import { getBuiltinTheme } from "@/modules/theme/themes";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
@@ -64,10 +65,20 @@ mockIPC((command) => {
       };
     case "fs_read_dir":
       return [{ name: "src", kind: "dir", gitignored: false }];
+    // The theme provider reads the preferences; the terminal font needs it.
+    case "plugin:store|load":
+      return 1;
+    case "plugin:store|entries":
+      return [
+        ["theme", mode],
+        ["themeId", themeId],
+      ];
+    case "plugin:store|get":
+      return [null, false];
     default:
       throw new Error(`The preview has no answer for "${command}"`);
   }
-});
+}, { shouldMockEvents: true });
 
 const answers: Partial<Record<PiCommand["type"], unknown>> = {
   prompt: { disposition: "handled" },
@@ -101,6 +112,7 @@ function render(conversation: PiConversation) {
           profile.ms += actualDuration;
         }}
       >
+        <ThemeProvider defaultMode={mode}>
         <PiPaneView
           conversation={conversation}
           startError={null}
@@ -118,6 +130,7 @@ function render(conversation: PiConversation) {
           onOpenWorktree={nothing}
           onPickSession={nothing}
         />
+        </ThemeProvider>
       </Profiler>
     </div>,
   );

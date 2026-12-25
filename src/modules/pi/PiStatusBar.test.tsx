@@ -22,7 +22,7 @@ function bar(
       failed={failed}
       busy={conversation.status === "running"}
       visible
-      mcpMenu={null}
+      mcpMenu={<span>MCP</span>}
     />,
   );
 }
@@ -37,13 +37,13 @@ const stats = (
 });
 
 it("names the state, the profile and the account", () => {
-  expect(words(bar({}))).toBe("|Starting|pi|");
-  expect(words(bar({}, null, true))).toBe("|Exited|pi|");
+  expect(words(bar({}))).toBe("|Starting|pi|MCP|");
+  expect(words(bar({}, null, true))).toBe("|Exited|pi|MCP|");
   const statusTexts = { account: "acct: perso" };
   expect(words(bar({ status: "running", statusTexts }, "work"))).toBe(
-    "|Working|work · perso|",
+    "|Working|work · perso|MCP|",
   );
-  expect(words(bar({ status: "idle", statusTexts }))).toBe("|Ready|perso|");
+  expect(words(bar({ status: "idle", statusTexts }))).toBe("|Ready|perso|MCP|");
 });
 
 it("shows the context as a number, with the level and full figures in its name", () => {
@@ -57,13 +57,18 @@ it("shows the context as a number, with the level and full figures in its name",
   );
 });
 
-it("keeps only a high quota out of the popover", () => {
+it("shows the account usage between the context and the MCP menu", () => {
   const statusTexts = { "0-claude-max": "5h 18% · wk 92%", odd: "95% left" };
-  const text = words(bar({ status: "idle", statusTexts }));
-  expect(text).toContain("|wk |92%| (critical)|");
-  expect(text).not.toContain("5h");
+  const text = words(
+    bar({ status: "idle", statusTexts, stats: stats(20_000, 10) }),
+  );
+  expect(text).toContain("|10%|5h |18%| · wk |92%| (critical)|MCP|");
   expect(text).not.toContain("95% left");
-  expect(clean(bar({ statusTexts }))).toContain('aria-label="Session details"');
+});
+
+it("does not open details for the account usage alone", () => {
+  const html = bar({ statusTexts: { "0-claude-max": "5h 18%" } });
+  expect(html).not.toContain('aria-label="Session details"');
 });
 
 it("lists all figures and unknown extensions in the popover", () => {
@@ -71,16 +76,13 @@ it("lists all figures and unknown extensions in the popover", () => {
     <PiSessionDetails
       context={contextFigures(stats(144_000, 72))?.parts ?? []}
       usage={[{ label: "Cost at API prices", text: "$1.284" }]}
-      texts={[
-        ["0-claude-max", "5h 75% · wk 92%"],
-        ["never-seen", "some text"],
-      ]}
+      texts={[["never-seen", "some text"]]}
     />,
   );
   expect(words(html)).toBe(
     "|Context|Used|144,000 (72.0%)|Capacity|200,000|Remaining|56,000|" +
       "Usage|Cost at API prices|$1.284|" +
-      "Extensions|0-claude-max|5h |75%| (high)| · wk |92%| (critical)|never-seen|some text|",
+      "Extensions|never-seen|some text|",
   );
 });
 
