@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import {
   Select,
   SelectContent,
@@ -7,10 +8,12 @@ import {
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { IS_WINDOWS } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { usePreferencesStore } from "@/modules/settings/preferences";
 import type { ThemePref } from "@/modules/settings/store";
 import {
+  NOTIFICATION_SOUNDS,
   PI_FONT_SIZES,
   setAutostart,
   setConfirmCloseRunningTerminal,
@@ -20,6 +23,7 @@ import {
   setPiTerminalFont,
   setPiFontSize,
   setPiFontWeight,
+  setPiNotificationSound,
   setRestoreWindowState,
   setShowHidden,
   setSidebarSide,
@@ -41,6 +45,7 @@ import { useTheme } from "@/modules/theme";
 import {
   ComputerIcon,
   Moon02Icon,
+  PlayIcon,
   Sun03Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -79,6 +84,12 @@ const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 2.0;
 const ZOOM_STEP = 0.05;
 
+function playSound(sound: string): void {
+  invoke("pi_play_sound", { sound }).catch((e) =>
+    console.warn("Could not play the sound", e),
+  );
+}
+
 export function GeneralSection() {
   const { mode, setMode } = useTheme();
 
@@ -108,6 +119,7 @@ export function GeneralSection() {
   const piFontSize = usePreferencesStore((s) => s.piFontSize);
   const piFontWeight = usePreferencesStore((s) => s.piFontWeight);
   const piTerminalFont = usePreferencesStore((s) => s.piTerminalFont);
+  const piNotificationSound = usePreferencesStore((s) => s.piNotificationSound);
   const piExpandWork = usePreferencesStore((s) => s.piExpandWork);
   const terminalScrollback = usePreferencesStore((s) => s.terminalScrollback);
   const confirmCloseRunningTerminal = usePreferencesStore(
@@ -559,6 +571,45 @@ export function GeneralSection() {
             onCheckedChange={(v) => void setPiExpandWork(v)}
           />
         </SettingRow>
+        {IS_WINDOWS && (
+          <SettingRow
+            title="Notification sound"
+            description="Plays when Pi is done or needs your answer. Choose one to hear it."
+          >
+            <div className="flex items-center gap-1.5">
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Play the notification sound"
+                onClick={() => playSound(piNotificationSound)}
+              >
+                <HugeiconsIcon icon={PlayIcon} size={14} strokeWidth={2} />
+              </Button>
+              <Select
+                value={piNotificationSound}
+                onValueChange={(v) => {
+                  void setPiNotificationSound(v);
+                  playSound(v);
+                }}
+              >
+                <SelectTrigger className="h-8 w-28 text-[12px] capitalize">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {NOTIFICATION_SOUNDS.map((sound) => (
+                    <SelectItem
+                      key={sound}
+                      value={sound}
+                      className="text-[12px] capitalize"
+                    >
+                      {sound}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </SettingRow>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">

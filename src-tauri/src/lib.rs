@@ -373,6 +373,7 @@ pub fn run() {
             fs::clipboard::fs_clipboard_paths,
             fs::clipboard::fs_clipboard_write,
             notify::pi_notify,
+            notify::pi_play_sound,
             fs::watch::fs_watch_add,
             fs::watch::fs_watch_remove,
             lsp::lsp_detect,

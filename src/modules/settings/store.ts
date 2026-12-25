@@ -10,6 +10,22 @@ export type BackgroundKind = "none" | "image";
 
 export type TerminalCursorStyle = "bar" | "block" | "underline";
 
+/** Also in `chime.rs`, which makes them. */
+export const NOTIFICATION_SOUNDS = [
+  "beacon",
+  "aurora",
+  "kalimba",
+  "marimba",
+  "droplet",
+  "crystal",
+  "temple",
+  "sonar",
+  "orbit",
+  "harp",
+] as const;
+
+export type NotificationSound = (typeof NOTIFICATION_SOUNDS)[number];
+
 export type SidebarSide = "left" | "right";
 
 export const EDITOR_THEMES = [
@@ -133,6 +149,7 @@ export type Preferences = {
   piExpandWork: boolean;
   /** Desktop notifications when the Pi of a tab is done. */
   piNotifications: boolean;
+  piNotificationSound: NotificationSound;
   terminalScrollback: number;
   confirmCloseRunningTerminal: boolean;
   lastWslDistro: string | null;
@@ -207,6 +224,7 @@ const KEY_PI_FONT_SIZE = "piFontSize";
 const KEY_PI_FONT_WEIGHT = "piFontWeight";
 const KEY_PI_TERMINAL_FONT = "piTerminalFont";
 const KEY_PI_NOTIFICATIONS = "piNotifications";
+const KEY_PI_NOTIFICATION_SOUND = "piNotificationSound";
 const KEY_PI_EXPAND_WORK = "piExpandWork";
 const KEY_TERMINAL_SCROLLBACK = "terminalScrollback";
 const KEY_CONFIRM_CLOSE_RUNNING_TERMINAL = "confirmCloseRunningTerminal";
@@ -286,6 +304,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   piTerminalFont: true,
   piExpandWork: false,
   piNotifications: true,
+  piNotificationSound: "beacon",
   terminalScrollback: TERMINAL_SCROLLBACK_DEFAULT,
   confirmCloseRunningTerminal: true,
   lastWslDistro: null,
@@ -399,6 +418,9 @@ export async function loadPreferences(): Promise<Preferences> {
     piNotifications:
       get<boolean>(KEY_PI_NOTIFICATIONS) ??
       DEFAULT_PREFERENCES.piNotifications,
+    piNotificationSound: coerceNotificationSound(
+      get<unknown>(KEY_PI_NOTIFICATION_SOUND),
+    ),
     piExpandWork:
       get<boolean>(KEY_PI_EXPAND_WORK) ?? DEFAULT_PREFERENCES.piExpandWork,
     terminalScrollback: clampScrollback(
@@ -640,6 +662,17 @@ export async function setPiNotifications(value: boolean): Promise<void> {
   await writePref(KEY_PI_NOTIFICATIONS, value);
 }
 
+export function coerceNotificationSound(value: unknown): NotificationSound {
+  return (
+    NOTIFICATION_SOUNDS.find((sound) => sound === value) ??
+    DEFAULT_PREFERENCES.piNotificationSound
+  );
+}
+
+export async function setPiNotificationSound(value: unknown): Promise<void> {
+  await writePref(KEY_PI_NOTIFICATION_SOUND, coerceNotificationSound(value));
+}
+
 export async function setPiExpandWork(value: boolean): Promise<void> {
   await writePref(KEY_PI_EXPAND_WORK, value);
 }
@@ -768,6 +801,7 @@ export async function onPreferencesChange(
     [KEY_PI_FONT_WEIGHT]: "piFontWeight",
     [KEY_PI_TERMINAL_FONT]: "piTerminalFont",
     [KEY_PI_NOTIFICATIONS]: "piNotifications",
+    [KEY_PI_NOTIFICATION_SOUND]: "piNotificationSound",
     [KEY_PI_EXPAND_WORK]: "piExpandWork",
     [KEY_TERMINAL_SCROLLBACK]: "terminalScrollback",
     [KEY_CONFIRM_CLOSE_RUNNING_TERMINAL]: "confirmCloseRunningTerminal",
