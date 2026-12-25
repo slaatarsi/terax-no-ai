@@ -1,3 +1,13 @@
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import {
   ContextMenu,
@@ -28,7 +38,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { IS_MAC } from "@/lib/platform";
+import { toast } from "sonner";
+import { fmtShortcut, IS_MAC, MOD_KEY } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { ExplorerSearch, type ExplorerSearchHandle } from "./ExplorerSearch";
 import {
@@ -42,15 +53,18 @@ import { InlineInput } from "./InlineInput";
 import {
   copyToClipboard,
   relativePath,
+  REVEAL_LABEL,
   revealInFinder,
 } from "./lib/contextActions";
 import { FileIcon, FolderIcon } from "./FileIcon";
 import {
-  isPasteShortcut,
+  isModShortcut,
   pasteClipboardFiles,
   pasteTargetDir,
   parentDir as parentOf,
 } from "./lib/clipboardPaste";
+import { clearClipboardFiles, writeClipboardFiles } from "./lib/fileClipboard";
+import { excludeNestedSources } from "./lib/batchMove";
 import { useWorkspaceEnvStore } from "@/modules/workspace";
 import { COMPACT_CONTENT, COMPACT_ITEM } from "./lib/menuItemClass";
 import { useExplorerDnd } from "./lib/useExplorerDnd";
@@ -122,7 +136,11 @@ type Row =
     };
 
 const ROW_HEIGHT = 24;
-const PASTE_HINT = IS_MAC ? "⌘V" : "Ctrl+V";
+const CUT_HINT = fmtShortcut(MOD_KEY, "X");
+const COPY_HINT = fmtShortcut(MOD_KEY, "C");
+const PASTE_HINT = fmtShortcut(MOD_KEY, "V");
+const DELETE_HINT = IS_MAC ? "⌘⌫" : "Del";
+const NO_PATHS: ReadonlySet<string> = new Set();
 const OVERSCAN = 8;
 
 function basename(path: string): string {
@@ -250,7 +268,7 @@ export const FileExplorer = memo(
     const workspace = useWorkspaceEnvStore((s) => s.env);
     const pasteBusyRef = useRef(false);
     const pasteScopeRef = useRef({ rootPath, workspace });
-    const [pastedSelection, setPastedSelection] = useState<{
+    const [nextSelection, setNextSelection] = useState<{
       scope: typeof pasteScopeRef.current;
       paths: string[];
     } | null>(null);
@@ -296,14 +314,38 @@ export const FileExplorer = memo(
     const rowActions = useMemo<RowActions>(
       () => ({
         toggle: tree.toggle,
-        beginRename: tree.beginRename,
-        commitRename: tree.commitRename,
+        commitRename: async (name) => {
+          const from = tree.renaming;
+          const scope = pasteScopeRef.current;
+          await tree.commitRename(name);
+          if (!from) return;
+          const to = `${from.slice(0, from.lastIndexOf("/") + 1)}${name.trim()}`;
+          // Whichever of them is there now.
+          setNextSelection({ scope, paths: [from, to] });
+        },
         cancelRename: tree.cancelRename,
       }),
-      [tree.toggle, tree.beginRename, tree.commitRename, tree.cancelRename],
+      [tree.toggle, tree.renaming, tree.commitRename, tree.cancelRename],
     );
     const renameInProgress =
       tree.renaming !== null || tree.pendingCreate !== null;
+
+    // The input took the focus with it; the keys must reach the tree again.
+    const wasEditingRef = useRef(false);
+    useEffect(() => {
+      if (
+        wasEditingRef.current &&
+        !renameInProgress &&
+        document.activeElement === document.body
+      ) {
+        containerRef.current?.focus({ preventScroll: true });
+      }
+      wasEditingRef.current = renameInProgress;
+    }, [renameInProgress]);
+
+    const [cutPaths, setCutPaths] = useState(NO_PATHS);
+    const [pendingDelete, setPendingDelete] = useState<string[]>([]);
+    const [deleteOpen, setDeleteOpen] = useState(false);
 
     const [menuTarget, setMenuTarget] = useState<{
       path: string;
@@ -338,6 +380,9 @@ export const FileExplorer = memo(
     // doesn't re-render on every selection change.
     const handleEntrySelect = useCallback(
       (path: string, modifiers: SelectModifiers) => {
+        // Not the row: it unmounts when it scrolls away, and WebKit does not
+        // focus a clicked button at all.
+        containerRef.current?.focus({ preventScroll: true });
         if (modifiers.shift) {
           const paths = entryPathsRef.current;
           const anchor = anchorPathRef.current ?? path;
@@ -414,21 +459,34 @@ export const FileExplorer = memo(
             workspace,
             isCurrent,
             refresh: (path) => tree.refresh(path, true),
+            move: tree.movePaths,
           });
+          setCutPaths(NO_PATHS);
           if (isCurrent() && paths.length > 0)
-            setPastedSelection({ scope, paths });
+            setNextSelection({ scope, paths });
         } finally {
           pasteBusyRef.current = false;
         }
       },
-      [rootPath, workspace, tree.refresh],
+      [rootPath, workspace, tree.refresh, tree.movePaths],
     );
 
+    const copyFiles = async (paths: string[], cut: boolean) => {
+      const sources = excludeNestedSources(paths);
+      if (sources.length === 0) return;
+      try {
+        await writeClipboardFiles(sources, cut, workspace);
+        setCutPaths(cut ? new Set(sources) : NO_PATHS);
+      } catch (e) {
+        toast.error(`${cut ? "Cut" : "Copy"} failed: ${String(e)}`);
+      }
+    };
+
     useEffect(() => {
-      if (pastedSelection) {
-        setPastedSelection(null);
-        if (pastedSelection.scope === pasteScopeRef.current) {
-          const visible = pastedSelection.paths.filter((path) =>
+      if (nextSelection) {
+        setNextSelection(null);
+        if (nextSelection.scope === pasteScopeRef.current) {
+          const visible = nextSelection.paths.filter((path) =>
             entryIndexByPath.has(path),
           );
           setSelectedPaths(new Set(visible));
@@ -440,15 +498,22 @@ export const FileExplorer = memo(
         let changed = false;
         const next = new Set(curr);
         for (const p of curr) {
-          if (!entryIndexByPath.has(p)) {
+          // The row being renamed is an input, but still there.
+          if (!entryIndexByPath.has(p) && p !== tree.renaming) {
             next.delete(p);
             changed = true;
           }
         }
         return changed ? next : curr;
       });
-      if (anchorPath && !entryIndexByPath.has(anchorPath)) setAnchorPath(null);
-    }, [entryIndexByPath, anchorPath, pastedSelection]);
+      if (
+        anchorPath &&
+        anchorPath !== tree.renaming &&
+        !entryIndexByPath.has(anchorPath)
+      ) {
+        setAnchorPath(null);
+      }
+    }, [entryIndexByPath, anchorPath, nextSelection, tree.renaming]);
 
     const virtualizer = useVirtualizer({
       count: rows.length,
@@ -552,7 +617,41 @@ export const FileExplorer = memo(
       )
         return;
 
-      if (isPasteShortcut(e, IS_MAC)) {
+      if (
+        isModShortcut(e, "c", IS_MAC) ||
+        (isModShortcut(e, "x", IS_MAC) && selectedPaths.size > 0)
+      ) {
+        e.preventDefault();
+        void copyFiles([...selectedPaths], e.key.toLowerCase() === "x");
+        return;
+      }
+      if (isModShortcut(e, "a", IS_MAC)) {
+        e.preventDefault();
+        setSelectedPaths(new Set(entryPaths));
+        return;
+      }
+      if (
+        e.key === "Delete" ||
+        (IS_MAC && isModShortcut(e, "backspace", IS_MAC))
+      ) {
+        e.preventDefault();
+        if (selectedPaths.size === 0) return;
+        setPendingDelete(excludeNestedSources([...selectedPaths]));
+        setDeleteOpen(true);
+        return;
+      }
+      if (e.key === "F2" && anchorPath && selectedPaths.size === 1) {
+        e.preventDefault();
+        tree.beginRename(anchorPath);
+        return;
+      }
+      if (e.key === "Escape" && cutPaths.size > 0) {
+        e.preventDefault();
+        setCutPaths(NO_PATHS);
+        void clearClipboardFiles();
+        return;
+      }
+      if (isModShortcut(e, "v", IS_MAC)) {
         e.preventDefault();
         void pasteInto(pasteTargetDir(anchorPath, isDirAt, rootPath));
         return;
@@ -582,6 +681,14 @@ export const FileExplorer = memo(
         case "ArrowUp":
           e.preventDefault();
           move(currentIdx < 0 ? entryPaths.length - 1 : currentIdx - 1);
+          break;
+        case "Home":
+          e.preventDefault();
+          move(0);
+          break;
+        case "End":
+          e.preventDefault();
+          move(entryPaths.length - 1);
           break;
         case "ArrowRight": {
           if (currentIdx < 0) return;
@@ -644,7 +751,7 @@ export const FileExplorer = memo(
               isSelected={selectedPaths.has(row.path)}
               isRenaming={row.kind === "rename"}
               isDropTarget={dropTargetDir === row.path}
-              multiSelectActive={selectedPaths.size > 1}
+              isCut={cutPaths.has(row.path)}
               onOpenFile={onOpenFile}
               onSelectPath={handleEntrySelect}
               gitStatusCode={row.gitStatusCode}
@@ -875,28 +982,50 @@ export const FileExplorer = memo(
               onCloseAutoFocus={(e) => {
                 if (tree.renaming || tree.pendingCreate || sentToPiRef.current)
                   e.preventDefault();
+                else {
+                  // The tree is no focusable trigger, so the focus would go.
+                  e.preventDefault();
+                  containerRef.current?.focus({ preventScroll: true });
+                }
                 sentToPiRef.current = false;
               }}
             >
               {menuTarget && menuIsBatch ? (
-                <ContextMenuItem
-                  className={COMPACT_ITEM}
-                  variant="destructive"
-                  onSelect={(e) => {
-                    if (deleteConfirm) {
-                      void tree.deletePaths([...selectedPathsRef.current]);
-                    } else {
-                      // Keep the menu open on the first click so the user
-                      // can confirm; let it close normally on the second.
-                      e.preventDefault();
-                      setDeleteConfirm(true);
-                    }
-                  }}
-                >
-                  {deleteConfirm
-                    ? "Click again to confirm"
-                    : `Delete ${selectedPaths.size} items`}
-                </ContextMenuItem>
+                <>
+                  <ContextMenuItem
+                    className={COMPACT_ITEM}
+                    onSelect={() => void copyFiles([...selectedPaths], true)}
+                  >
+                    Cut
+                    <ContextMenuShortcut>{CUT_HINT}</ContextMenuShortcut>
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    className={COMPACT_ITEM}
+                    onSelect={() => void copyFiles([...selectedPaths], false)}
+                  >
+                    Copy
+                    <ContextMenuShortcut>{COPY_HINT}</ContextMenuShortcut>
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    className={COMPACT_ITEM}
+                    variant="destructive"
+                    onSelect={(e) => {
+                      if (deleteConfirm) {
+                        void tree.deletePaths([...selectedPathsRef.current]);
+                      } else {
+                        // Keep the menu open on the first click so the user
+                        // can confirm; let it close normally on the second.
+                        e.preventDefault();
+                        setDeleteConfirm(true);
+                      }
+                    }}
+                  >
+                    {deleteConfirm
+                      ? "Click again to confirm"
+                      : `Delete ${selectedPaths.size} items`}
+                  </ContextMenuItem>
+                </>
               ) : menuTarget ? (
                 <>
                   {!menuTarget.isDir && (
@@ -946,7 +1075,7 @@ export const FileExplorer = memo(
                     className={COMPACT_ITEM}
                     onSelect={() => void revealInFinder(menuTarget.path)}
                   >
-                    Reveal in Finder
+                    {REVEAL_LABEL}
                   </ContextMenuItem>
                   <ContextMenuSeparator />
                   <ContextMenuItem
@@ -974,6 +1103,21 @@ export const FileExplorer = memo(
                     }
                   >
                     New Folder
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    className={COMPACT_ITEM}
+                    onSelect={() => void copyFiles([menuTarget.path], true)}
+                  >
+                    Cut
+                    <ContextMenuShortcut>{CUT_HINT}</ContextMenuShortcut>
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    className={COMPACT_ITEM}
+                    onSelect={() => void copyFiles([menuTarget.path], false)}
+                  >
+                    Copy
+                    <ContextMenuShortcut>{COPY_HINT}</ContextMenuShortcut>
                   </ContextMenuItem>
                   <ContextMenuItem
                     className={COMPACT_ITEM}
@@ -1008,6 +1152,13 @@ export const FileExplorer = memo(
                   <ContextMenuSeparator />
                   <ContextMenuItem
                     className={COMPACT_ITEM}
+                    onSelect={() => tree.beginRename(menuTarget.path)}
+                  >
+                    Rename
+                    <ContextMenuShortcut>F2</ContextMenuShortcut>
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    className={COMPACT_ITEM}
                     variant="destructive"
                     onSelect={(e) => {
                       if (deleteConfirm) {
@@ -1021,6 +1172,7 @@ export const FileExplorer = memo(
                     }}
                   >
                     {deleteConfirm ? "Click again to confirm" : "Delete"}
+                    <ContextMenuShortcut>{DELETE_HINT}</ContextMenuShortcut>
                   </ContextMenuItem>
                 </>
               ) : (
@@ -1053,7 +1205,7 @@ export const FileExplorer = memo(
                     className={COMPACT_ITEM}
                     onSelect={() => void revealInFinder(rootPath)}
                   >
-                    Reveal in Finder
+                    {REVEAL_LABEL}
                   </ContextMenuItem>
                   <ContextMenuSeparator />
                   <ContextMenuItem
@@ -1093,6 +1245,37 @@ export const FileExplorer = memo(
             </ContextMenuContent>
           </ContextMenu>
         ) : null}
+
+        <AlertDialog open={deleteOpen} onOpenChange={setDeleteOpen}>
+          <AlertDialogContent
+            onKeyDown={(e) => e.stopPropagation()}
+            onCloseAutoFocus={(e) => {
+              e.preventDefault();
+              containerRef.current?.focus({ preventScroll: true });
+            }}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {pendingDelete.length === 1
+                  ? `Delete "${basename(pendingDelete[0])}"?`
+                  : `Delete ${pendingDelete.length} items?`}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                This deletes from the disk, not to the trash. It cannot be
+                undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => void tree.deletePaths(pendingDelete)}
+              >
+                Delete
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         {dnd.dragLabel ? (
           <div

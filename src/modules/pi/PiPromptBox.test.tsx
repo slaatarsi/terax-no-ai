@@ -14,6 +14,7 @@ const render = (status: ComponentProps<typeof PiPromptBox>["status"]) =>
       inputRef={createRef()}
       status={status}
       placeholder="Words for the state"
+      above={null}
       toolbar={<i>left part</i>}
       cwd="C:/work/project"
       visible
@@ -71,6 +72,7 @@ it("shows each image with a remove button, and images being saved", () => {
       />,
     );
   const html = show(["a.png", "b.png"], false);
+  expect(html).toContain('aria-label="Enlarge a.png"');
   expect(html).toContain('aria-label="Remove a.png"');
   expect(html).toContain('aria-label="Remove b.png"');
   expect(html).not.toContain("Adding images");

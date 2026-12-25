@@ -6,6 +6,7 @@ import {
   type ComponentProps,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -16,23 +17,39 @@ import type { PiWidget } from "./lib/conversation";
 import type { PiDialogAnswer } from "./lib/dialogs";
 import type { PiScreen } from "./lib/extensionScreens";
 import { opensMcpMenu } from "./lib/mcpServers";
+import {
+  questionMessage,
+  useFinishedNotification,
+  useQuestionNotification,
+} from "./lib/notify";
 import { PiOpenFileContext, resolveToolPath } from "./lib/openFile";
 import type { PiDialogRequest } from "./lib/protocol";
+import { newestRun } from "./lib/sequence";
 import { reportPiTabSession } from "./lib/sessions";
+import { subagentReport } from "./lib/subagents";
+import { tabStatus, usePiTabStatusStore } from "./lib/tabStatus";
 import { piTextStyle } from "./lib/textStyle";
 import { type PiSessionView, usePiSession } from "./lib/usePiSession";
+import { useTerminalTextStyle } from "./lib/useTerminalTextStyle";
 import { newAlerts, promptPlaceholder } from "./lib/view";
 import { PiAgentActivity } from "./PiAgentActivity";
-import { PiConversationView } from "./PiConversationView";
+import {
+  type PiConversationHandle,
+  PiConversationView,
+} from "./PiConversationView";
 import { PiDialog } from "./PiDialog";
 import { PiExtensionScreen } from "./PiExtensionScreen";
 import { PiHeader } from "./PiHeader";
 import { PiMcpMenu } from "./PiMcpMenu";
-import { CONVERSATION_COLUMN } from "./PiMessage";
+import { CONVERSATION_COLUMN, REPLY_COLUMN } from "./PiMessage";
 import { PiModelMenus } from "./PiModelMenus";
 import { PiPromptBox } from "./PiPromptBox";
+import { PiPromptPanels } from "./PiPromptPanel";
+import { PiSequenceControls } from "./PiSequenceActions";
+import { PiSequenceBar } from "./PiSequenceBar";
 import { PiStartupRecap } from "./PiStartupRecap";
 import { PiStatusBar } from "./PiStatusBar";
+import { PiSubagents } from "./PiSubagents";
 
 type Props = {
   tabId: number;
@@ -89,6 +106,22 @@ export function PiPane({
   useEffect(() => {
     if (openSessionId) reportPiTabSession(tabId, openSessionId);
   }, [tabId, openSessionId]);
+
+  const work =
+    session.startError === null ? tabStatus(session.conversation) : null;
+  const setStatus = usePiTabStatusStore((s) => s.setStatus);
+  useEffect(() => {
+    setStatus(tabId, work);
+    return () => setStatus(tabId, null);
+  }, [setStatus, tabId, work]);
+
+  useFinishedNotification(tabId, title, cwd, session.conversation.items, work);
+
+  useQuestionNotification(
+    tabId,
+    title,
+    questionMessage(session.conversation, session.screens.length > 0, cwd),
+  );
 
   const needsAnswer = dialogs.length > 0 && !visible;
   useEffect(() => {
@@ -178,12 +211,20 @@ export function PiPaneView({
 }: ViewProps) {
   const fontSize = usePreferencesStore((s) => s.piFontSize);
   const fontWeight = usePreferencesStore((s) => s.piFontWeight);
+  const terminalFont = usePreferencesStore((s) => s.piTerminalFont);
+  const terminalStyle = useTerminalTextStyle(fontSize);
   const expandWork = usePreferencesStore((s) => s.piExpandWork);
-  const { dialogs } = conversation;
+  const { dialogs, subagents, tools } = conversation;
+  const { agents, omitted } = useMemo(
+    () => subagentReport({ subagents, tools }),
+    [subagents, tools],
+  );
   const dialog: PiDialogRequest | undefined = dialogs[0];
   const widgets = Object.entries(conversation.widgets);
   const mcpText = conversation.statusTexts.mcp?.trim() ?? "";
   const hasMcp = mcpText !== "" || !!conversation.mcp?.servers.length;
+  const run = newestRun(conversation.items);
+  const conversationRef = useRef<PiConversationHandle>(null);
   const promptRef = useRef<HTMLTextAreaElement>(null);
   const mcpFocusBackRef = useRef<HTMLElement>(null);
   const [mcpOpen, setMcpOpen] = useState(false);
@@ -210,99 +251,121 @@ export function PiPaneView({
   };
 
   return (
-    <div
-      data-pi-pane
-      className={cn(
-        "@container flex h-full w-full flex-col overflow-hidden bg-background",
-        !visible && "pointer-events-none",
-      )}
-      style={piTextStyle(fontSize, fontWeight)}
+    <PiSequenceControls
+      run={exited ? null : run}
+      exited={exited}
+      onSend={onSend}
     >
-      <PiHeader
-        cwd={cwd}
-        home={home}
-        visible={visible}
-        status={conversation.status}
-        onOpenWorktree={onOpenWorktree}
-        onSend={onSend}
-        onPickSession={onPickSession}
-      />
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        <PiExpandWorkContext value={expandWork}>
-          <PiConversationView
-            conversation={conversation}
-            onOpenInTerminal={onOpenInTerminal}
-            onSend={onSend}
-          >
-            <SessionState
-              conversation={conversation}
-              startError={startError}
-              onRestart={onRestart}
-            />
-          </PiConversationView>
-        </PiExpandWorkContext>
-        {screens.map((screen, index) => (
-          <PiExtensionScreen
-            key={screen.id}
-            screen={screen}
-            top={index === screens.length - 1}
-            visible={visible}
-            dialogOpen={dialog !== undefined}
-          />
-        ))}
-      </div>
-      <Widgets widgets={widgets} placement="aboveEditor" />
-      <PiAgentActivity activity={activity} />
-      {dialog && (
-        <PiDialog
-          key={dialog.id}
-          dialog={dialog}
-          visible={visible}
-          waiting={dialogs.length - 1}
-          onAnswer={(answer) => onAnswer(dialog.id, answer)}
-        />
-      )}
-      <PiPromptBox
-        inputRef={promptRef}
-        status={conversation.status}
-        placeholder={promptPlaceholder(
-          conversation.status,
-          startError !== null,
-          dialog !== undefined,
+      <div
+        data-pi-pane
+        className={cn(
+          "@container flex h-full w-full flex-col overflow-hidden bg-background",
+          !visible && "pointer-events-none",
         )}
-        toolbar={
-          <PiModelMenus conversation={conversation} onRequest={onRequest} />
-        }
-        cwd={cwd}
-        visible={visible}
-        overlayOpen={dialog !== undefined || screens.length > 0}
-        editorText={conversation.editorText}
-        onRequest={onRequest}
-        onSend={sendPrompt}
-        onStop={stop}
-      />
-      <Widgets widgets={widgets} placement="belowEditor" />
-      <PiStatusBar
-        conversation={conversation}
-        profile={profile}
-        failed={startError !== null}
-        busy={activity !== null}
-        visible={visible}
-        mcpMenu={
-          hasMcp && (
-            <PiMcpMenu
+        style={{
+          ...piTextStyle(fontSize, fontWeight),
+          ...(terminalFont && terminalStyle),
+        }}
+      >
+        <PiHeader
+          cwd={cwd}
+          home={home}
+          visible={visible}
+          status={conversation.status}
+          onOpenWorktree={onOpenWorktree}
+          onSend={onSend}
+          onPickSession={onPickSession}
+        />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <PiExpandWorkContext value={expandWork}>
+            <PiConversationView
               conversation={conversation}
-              statusText={mcpText}
-              open={mcpOpen}
-              onOpenChange={setMcpOpen}
-              focusBackRef={mcpFocusBackRef}
-              onRequest={onRequest}
               onOpenInTerminal={onOpenInTerminal}
+              ref={conversationRef}
+            >
+              <SessionState
+                conversation={conversation}
+                startError={startError}
+                onRestart={onRestart}
+              />
+            </PiConversationView>
+          </PiExpandWorkContext>
+          {screens.map((screen, index) => (
+            <PiExtensionScreen
+              key={screen.id}
+              screen={screen}
+              top={index === screens.length - 1}
+              visible={visible}
+              dialogOpen={dialog !== undefined}
             />
-          )
-        }
-      />
-    </div>
+          ))}
+        </div>
+        <Widgets widgets={widgets} placement="aboveEditor" />
+        <PiAgentActivity activity={activity} />
+        {dialog && (
+          <PiDialog
+            key={dialog.id}
+            dialog={dialog}
+            visible={visible}
+            waiting={dialogs.length - 1}
+            onAnswer={(answer) => onAnswer(dialog.id, answer)}
+          />
+        )}
+        <PiPromptBox
+          inputRef={promptRef}
+          status={conversation.status}
+          placeholder={promptPlaceholder(
+            conversation.status,
+            startError !== null,
+            dialog !== undefined,
+          )}
+          above={
+            <PiPromptPanels>
+              {run && (
+                <PiSequenceBar
+                  run={run}
+                  onShow={(id, step) =>
+                    conversationRef.current?.showStep(id, step)
+                  }
+                />
+              )}
+              <PiSubagents agents={agents} omitted={omitted} />
+            </PiPromptPanels>
+          }
+          toolbar={
+            <PiModelMenus conversation={conversation} onRequest={onRequest} />
+          }
+          cwd={cwd}
+          visible={visible}
+          overlayOpen={dialog !== undefined || screens.length > 0}
+          editorText={conversation.editorText}
+          onRequest={onRequest}
+          onSend={sendPrompt}
+          onStop={stop}
+        />
+        <Widgets widgets={widgets} placement="belowEditor" />
+        <PiStatusBar
+          conversation={conversation}
+          profile={profile}
+          failed={startError !== null}
+          busy={activity !== null}
+          visible={visible}
+          mcpMenu={
+            hasMcp && (
+              <PiMcpMenu
+                conversation={conversation}
+                statusText={mcpText}
+                open={mcpOpen}
+                onOpenChange={setMcpOpen}
+                focusBackRef={mcpFocusBackRef}
+                onRequest={onRequest}
+                onOpenInTerminal={onOpenInTerminal}
+              />
+            )
+          }
+        />
+      </div>
+    </PiSequenceControls>
   );
 }
 
@@ -342,10 +405,7 @@ function SessionState({
     return (
       <div
         role="alert"
-        className={cn(
-          CONVERSATION_COLUMN,
-          "flex flex-col items-start gap-2 py-3",
-        )}
+        className={cn(REPLY_COLUMN, "flex flex-col items-start gap-2 py-3")}
       >
         <p className="text-sm font-medium">{heading}</p>
         {detail && (
@@ -363,7 +423,7 @@ function SessionState({
     return (
       <p
         className={cn(
-          CONVERSATION_COLUMN,
+          REPLY_COLUMN,
           "flex items-center gap-2 py-3 text-sm text-muted-foreground",
         )}
       >
@@ -382,12 +442,7 @@ function SessionState({
             notices={conversation.startupNotices}
           />
         )}
-        <p
-          className={cn(
-            CONVERSATION_COLUMN,
-            "py-3 text-sm text-muted-foreground",
-          )}
-        >
+        <p className={cn(REPLY_COLUMN, "py-3 text-sm text-muted-foreground")}>
           Ask Pi something about this project.
         </p>
       </>

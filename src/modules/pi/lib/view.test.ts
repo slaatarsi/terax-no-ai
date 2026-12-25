@@ -10,17 +10,16 @@ import {
   contextFigures,
   followsOutput,
   groupPromptBlocks,
-  highQuotas,
   newAlerts,
   type PiRequest,
   promptCommand,
   promptKeyAction,
   promptPlaceholder,
+  quotaParts,
   restoreDraft,
   resumableSessionId,
   samePromptBlock,
   sessionState,
-  statusParts,
   stopRun,
   suggestionKeyAction,
   summarizeToolArgs,
@@ -270,23 +269,13 @@ it("grades usage at 70 and 90 percent", () => {
   ]);
 });
 
-it("grades each account limit and leaves other status texts whole", () => {
-  expect(statusParts("0-claude-max", "5h 18% · wk 92%")).toEqual([
+it("grades each account limit", () => {
+  expect(quotaParts("5h 18% · wk 92%")).toEqual([
     { text: "5h " },
     { text: "18%", level: "ok" },
     { text: " · wk " },
     { text: "92%", level: "critical" },
   ]);
-  expect(statusParts("other", "95% left")).toEqual([{ text: "95% left" }]);
-});
-
-it("picks the account limits from 70 percent on", () => {
-  const key = "0-claude-max";
-  expect(highQuotas(key, "5h 71% · wk 24% · opus 92%")).toBe(
-    "5h 71% · opus 92%",
-  );
-  expect(highQuotas(key, "5h 18% · wk 24%")).toBe("");
-  expect(highQuotas("other", "95% left")).toBe("");
 });
 
 it("gives no context figure that Pi did not report", () => {

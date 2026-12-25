@@ -178,6 +178,18 @@ export function stepPrompt<
   return latest;
 }
 
+/** Null while the conversation has none. */
+export function newestRun(
+  items: ({ kind: "sequence"; run: PiSequenceRun } | { kind: string })[],
+): PiSequenceRun | null {
+  // Backwards: it runs on every update, and a run is near the end.
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index];
+    if ("run" in item) return item.run;
+  }
+  return null;
+}
+
 /** The run in one plain sentence. */
 export function sequenceSummary({
   kind,

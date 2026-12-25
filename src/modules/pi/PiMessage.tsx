@@ -28,9 +28,15 @@ import { PiCopyButton } from "./PiCopyButton";
 import { PiSequenceCard } from "./PiSequenceCard";
 import { PiSequencePreview } from "./PiSequencePreview";
 
-/** One centred column, padding included, that grows with the font size. */
+/** The column of the prompt box and what belongs to it: centred, padding included, that grows with the font size. */
 export const CONVERSATION_COLUMN =
   "mx-auto w-full max-w-[min(820px,calc(var(--text-sm)*55))] px-4 @min-[640px]:px-6";
+
+/** The wider column of the conversation itself. */
+export const REPLY_COLUMN = cn(
+  CONVERSATION_COLUMN,
+  "max-w-[min(1200px,calc(var(--text-sm)*80))]",
+);
 
 /** The names of the models by their IDs. */
 export const PiModelNamesContext = createContext<Map<string, string>>(
@@ -38,6 +44,7 @@ export const PiModelNamesContext = createContext<Map<string, string>>(
 );
 
 const components = { a: MarkdownLink, code: MarkdownCode };
+const controls = { table: false };
 
 // Attribute selectors outrank the classes Streamdown puts on its own elements.
 const MARKDOWN_STYLE = cn(
@@ -47,7 +54,12 @@ const MARKDOWN_STYLE = cn(
   "[&_h1[data-streamdown]]:text-[1.2em] [&_h2[data-streamdown]]:text-[1.1em]",
   "[&_[data-streamdown=ordered-list]]:list-outside [&_[data-streamdown=ordered-list]]:pl-[1.75em]",
   "[&_[data-streamdown=unordered-list]]:list-outside [&_[data-streamdown=unordered-list]]:pl-[1.75em]",
-  "marker:text-pi-muted [&_[data-streamdown=table-wrapper]]:my-3",
+  "marker:text-pi-muted",
+  // Tables are bare: only the lines between the rows.
+  "[&_[data-streamdown=table-wrapper]]:my-3 [&_[data-streamdown=table-wrapper]]:border-0 [&_[data-streamdown=table-wrapper]]:bg-transparent [&_[data-streamdown=table-wrapper]]:p-0",
+  "[&_[data-streamdown=table-wrapper]>div]:rounded-none [&_[data-streamdown=table-wrapper]>div]:border-0 [&_[data-streamdown=table-wrapper]>div]:bg-transparent",
+  "[&_[data-streamdown=table-header]]:bg-transparent [&_:is(th,td)[data-streamdown]]:py-[0.55em] [&_:is(th,td)[data-streamdown]]:ps-0 [&_:is(th,td)[data-streamdown]]:pe-6",
+  "[&_td[data-streamdown]:first-child]:font-semibold",
   "[&_[data-streamdown=blockquote]]:my-3 [&_[data-streamdown=blockquote]]:border-l-2 [&_[data-streamdown=blockquote]]:border-border",
   "[&_[data-streamdown=blockquote]]:pl-3 [&_[data-streamdown=blockquote]]:text-pi-secondary [&_[data-streamdown=blockquote]]:not-italic",
   // Each paragraph reads in the direction of its own text.
@@ -77,6 +89,8 @@ const TextPart = memo(function TextPart({
       <Streamdown
         className={MARKDOWN_STYLE}
         components={components}
+        controls={controls}
+        tableMaxHeight={0}
         mode={streaming ? "streaming" : "static"}
         parseIncompleteMarkdown={streaming}
       >
@@ -302,7 +316,7 @@ export const PromptBlock = memo(
       <article
         data-block={block.id}
         className={cn(
-          CONVERSATION_COLUMN,
+          REPLY_COLUMN,
           // The same open and closed, so that a prompt stays put when toggled.
           "flex flex-col gap-3 py-4 select-text",
         )}

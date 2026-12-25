@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  isPasteShortcut,
+  isModShortcut,
   pasteTargetDir,
   pasteClipboardFiles,
 } from "@/modules/explorer/lib/clipboardPaste";
+
+import { readClipboardFiles, writeClipboardFiles } from "./fileClipboard";
 
 const { invoke, toast } = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -48,25 +50,28 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const files = (...paths: string[]) => ({ paths, cut: false });
+
 function options() {
   return {
     root: "/repo",
     workspace: { kind: "wsl" as const, distro: "Ubuntu" },
     isCurrent: vi.fn(() => true),
     refresh: vi.fn(async (_path: string) => true),
+    move: vi.fn(async () => {}),
   };
 }
 
 describe("pasteClipboardFiles", () => {
   it("keeps the captured root and environment across clipboard IPC", async () => {
-    const clipboard = deferred<string[]>();
+    const clipboard = deferred<ReturnType<typeof files>>();
     invoke
       .mockReturnValueOnce(clipboard.promise)
       .mockResolvedValueOnce({ created: ["/repo/a"], failed: [] });
     const opts = options();
     const paste = pasteClipboardFiles("/repo", opts);
     opts.workspace = { kind: "wsl", distro: "Debian" };
-    clipboard.resolve(["C:/a"]);
+    clipboard.resolve(files("C:/a"));
     expect(await paste).toEqual(["/repo/a"]);
     expect(invoke).toHaveBeenLastCalledWith("fs_copy", {
       sources: ["C:/a"],
@@ -78,12 +83,12 @@ describe("pasteClipboardFiles", () => {
   });
 
   it("cancels before copying when the workspace changed during clipboard IPC", async () => {
-    const clipboard = deferred<string[]>();
+    const clipboard = deferred<ReturnType<typeof files>>();
     invoke.mockReturnValueOnce(clipboard.promise);
     const opts = options();
     const paste = pasteClipboardFiles("/repo", opts);
     opts.isCurrent.mockReturnValue(false);
-    clipboard.resolve(["C:/a"]);
+    clipboard.resolve(files("C:/a"));
     expect(await paste).toEqual([]);
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(opts.refresh).not.toHaveBeenCalled();
@@ -92,7 +97,7 @@ describe("pasteClipboardFiles", () => {
   it("does not return a selection until the refreshed tree has loaded", async () => {
     const read = deferred<boolean>();
     invoke
-      .mockResolvedValueOnce(["C:/a"])
+      .mockResolvedValueOnce(files("C:/a"))
       .mockResolvedValueOnce({ created: ["/repo/a"], failed: [] });
     const opts = options();
     opts.refresh.mockReturnValue(read.promise);
@@ -107,7 +112,9 @@ describe("pasteClipboardFiles", () => {
 
   it("ignores copy completion in a different workspace", async () => {
     const copy = deferred<{ created: string[]; failed: [] }>();
-    invoke.mockResolvedValueOnce(["C:/a"]).mockReturnValueOnce(copy.promise);
+    invoke
+      .mockResolvedValueOnce(files("C:/a"))
+      .mockReturnValueOnce(copy.promise);
     const opts = options();
     const paste = pasteClipboardFiles("/repo", opts);
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledTimes(2));
@@ -120,7 +127,7 @@ describe("pasteClipboardFiles", () => {
   it("does not select after switching workspace during refresh", async () => {
     const read = deferred<boolean>();
     invoke
-      .mockResolvedValueOnce(["C:/a"])
+      .mockResolvedValueOnce(files("C:/a"))
       .mockResolvedValueOnce({ created: ["/repo/a"], failed: [] });
     const opts = options();
     opts.refresh.mockReturnValue(read.promise);
@@ -132,10 +139,12 @@ describe("pasteClipboardFiles", () => {
   });
 
   it("refreshes and returns successful items from a partially failed batch", async () => {
-    invoke.mockResolvedValueOnce(["C:/a", "C:/missing"]).mockResolvedValueOnce({
-      created: ["/repo/a"],
-      failed: [{ source: "C:/missing", message: "not found" }],
-    });
+    invoke
+      .mockResolvedValueOnce(files("C:/a", "C:/missing"))
+      .mockResolvedValueOnce({
+        created: ["/repo/a"],
+        failed: [{ source: "C:/missing", message: "not found" }],
+      });
     const opts = options();
     expect(await pasteClipboardFiles("/repo", opts)).toEqual(["/repo/a"]);
     expect(opts.refresh).toHaveBeenCalledOnce();
@@ -145,7 +154,9 @@ describe("pasteClipboardFiles", () => {
   });
 
   it("refreshes after a failed copy command", async () => {
-    invoke.mockResolvedValueOnce(["C:/a"]).mockRejectedValueOnce("copy failed");
+    invoke
+      .mockResolvedValueOnce(files("C:/a"))
+      .mockRejectedValueOnce("copy failed");
     const opts = options();
     expect(await pasteClipboardFiles("/repo", opts)).toEqual([]);
     expect(opts.refresh).toHaveBeenCalledWith("/repo");
@@ -159,13 +170,65 @@ describe("pasteClipboardFiles", () => {
     expect(toast.error).toHaveBeenCalledWith("Paste failed: clipboard is busy");
     expect(toast.message).not.toHaveBeenCalled();
     expect(opts.refresh).not.toHaveBeenCalled();
-    invoke.mockResolvedValueOnce([]);
+    invoke.mockResolvedValueOnce(files());
     await pasteClipboardFiles("/repo", opts);
     expect(toast.message).toHaveBeenCalledWith("No files on the clipboard");
   });
 });
 
-describe("isPasteShortcut", () => {
+describe("cut and copied folders", () => {
+  it("moves cut items of the workspace, then empties the clipboard", async () => {
+    invoke
+      .mockResolvedValueOnce({ paths: ["/repo/a.ts"], cut: true })
+      .mockResolvedValueOnce(null);
+    const opts = options();
+    expect(await pasteClipboardFiles("/repo/src", opts)).toEqual([
+      "/repo/src/a.ts",
+    ]);
+    expect(opts.move).toHaveBeenCalledWith(["/repo/a.ts"], "/repo/src");
+    expect(invoke).toHaveBeenLastCalledWith("fs_clipboard_write", {
+      paths: [],
+      cut: false,
+    });
+  });
+
+  it("copies cut items from outside the workspace", async () => {
+    invoke
+      .mockResolvedValueOnce({ paths: ["/repo2/a.ts"], cut: true })
+      .mockResolvedValueOnce({ created: ["/repo/a.ts"], failed: [] });
+    const opts = options();
+    await pasteClipboardFiles("/repo", opts);
+    expect(opts.move).not.toHaveBeenCalled();
+    expect(invoke).toHaveBeenLastCalledWith("fs_copy", expect.anything());
+  });
+
+  it("pastes a folder beside itself while it is still selected", async () => {
+    invoke
+      .mockResolvedValueOnce(files("/repo/src"))
+      .mockResolvedValueOnce({ created: ["/repo/src copy"], failed: [] });
+    await pasteClipboardFiles("/repo/src", options());
+    expect(invoke).toHaveBeenLastCalledWith(
+      "fs_copy",
+      expect.objectContaining({ destDir: "/repo" }),
+    );
+  });
+
+  it("maps its own files back to the paths of the workspace", async () => {
+    const native = ["//wsl$/Ubuntu/repo/a.ts"];
+    invoke.mockResolvedValueOnce(native);
+    const workspace = { kind: "wsl" as const, distro: "Ubuntu" };
+    await writeClipboardFiles(["/repo/a.ts"], true, workspace);
+    invoke.mockResolvedValueOnce({ paths: native, cut: true });
+    expect(await readClipboardFiles()).toEqual({
+      paths: ["/repo/a.ts"],
+      cut: true,
+    });
+    invoke.mockResolvedValueOnce(files("C:/other"));
+    expect(await readClipboardFiles()).toEqual(files("C:/other"));
+  });
+});
+
+describe("isModShortcut", () => {
   const key = (k: Partial<KeyboardEvent>) => ({
     key: "v",
     metaKey: false,
@@ -176,17 +239,21 @@ describe("isPasteShortcut", () => {
   });
 
   it("uses Cmd on macOS and Ctrl elsewhere", () => {
-    expect(isPasteShortcut(key({ metaKey: true }), true)).toBe(true);
-    expect(isPasteShortcut(key({ ctrlKey: true }), true)).toBe(false);
-    expect(isPasteShortcut(key({ ctrlKey: true }), false)).toBe(true);
-    expect(isPasteShortcut(key({ metaKey: true }), false)).toBe(false);
+    expect(isModShortcut(key({ metaKey: true }), "v", true)).toBe(true);
+    expect(isModShortcut(key({ ctrlKey: true }), "v", true)).toBe(false);
+    expect(isModShortcut(key({ ctrlKey: true }), "v", false)).toBe(true);
+    expect(isModShortcut(key({ metaKey: true }), "v", false)).toBe(false);
   });
 
   it("ignores other keys and extra modifiers", () => {
-    expect(isPasteShortcut(key({ key: "c", metaKey: true }), true)).toBe(false);
-    expect(isPasteShortcut(key({ metaKey: true, shiftKey: true }), true)).toBe(
+    expect(isModShortcut(key({ key: "c", metaKey: true }), "v", true)).toBe(
       false,
     );
-    expect(isPasteShortcut(key({ key: "V", metaKey: true }), true)).toBe(true);
+    expect(
+      isModShortcut(key({ metaKey: true, shiftKey: true }), "v", true),
+    ).toBe(false);
+    expect(isModShortcut(key({ key: "V", metaKey: true }), "v", true)).toBe(
+      true,
+    );
   });
 });

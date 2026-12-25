@@ -1195,6 +1195,15 @@ export default function App() {
     [setActiveId],
   );
 
+  useEffect(() => {
+    const listening = listen<number>("terax:pi-notification-clicked", (e) =>
+      jumpToTab(e.payload),
+    );
+    return () => {
+      void listening.then((unlisten) => unlisten());
+    };
+  }, [jumpToTab]);
+
   const resumePiSession = (sessionId: string) => {
     const openTabId = findPiSessionTab(tabsRef.current, sessionId);
     if (openTabId !== undefined) jumpToTab(openTabId);

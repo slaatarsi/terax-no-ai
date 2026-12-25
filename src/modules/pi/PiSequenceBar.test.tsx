@@ -73,3 +73,34 @@ it("has no actions once Pi has exited", () => {
   expect(bar).not.toContain("Resume");
   expect(bar).toContain("Hide sequence status");
 });
+
+it("lists every lane with what it does", () => {
+  const run = parseSequence([
+    JSON.stringify({
+      id: "r1",
+      kind: "lanes",
+      template: "implement",
+      status: "running",
+      steps: [
+        {
+          id: "feat/a",
+          status: "running",
+          progress: { done: 1, total: 4, current: "02-row" },
+        },
+        { id: "feat/b", status: "failed", reason: "Validation failed" },
+        { id: "feat/c", status: "pending" },
+      ],
+    }),
+  ]);
+  if (!run) throw new Error("malformed run");
+  const html = renderToString(
+    <PiSequenceControls run={run} onSend={vi.fn()}>
+      <PiSequenceBar run={run} onShow={vi.fn()} />
+    </PiSequenceControls>,
+  );
+  expect(html).toContain(">0 of 3 lanes done, 1 running, 1 failed<");
+  expect(html).toContain(">02-row · 2 of 4<");
+  expect(html).toContain(">Validation failed<");
+  expect(html).toContain(">Waiting<");
+  expect(html).toContain(">Stop lanes<");
+});

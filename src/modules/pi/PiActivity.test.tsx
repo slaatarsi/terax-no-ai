@@ -72,6 +72,7 @@ it("shows the images of a closed line", () => {
   );
   const html = render([thought, read], {});
   expect(html).toContain('src="data:image/png;base64,QUJD"');
+  expect(html).toContain('aria-label="Enlarge ');
   expect(html).toContain('alt="shot.png"');
   const all = render([read], { expanded: true });
   expect(all.match(/<img/g)).toHaveLength(1);

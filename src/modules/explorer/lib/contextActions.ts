@@ -1,4 +1,11 @@
+import { IS_MAC, IS_WINDOWS } from "@/lib/platform";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+
+export const REVEAL_LABEL = IS_MAC
+  ? "Reveal in Finder"
+  : IS_WINDOWS
+    ? "Reveal in File Explorer"
+    : "Reveal in File Manager";
 
 export async function copyToClipboard(text: string): Promise<void> {
   try {

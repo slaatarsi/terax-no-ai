@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
 import type { WorkspaceEnv } from "@/modules/workspace";
+import { clearClipboardFiles, readClipboardFiles } from "./fileClipboard";
 
 export function parentDir(path: string, fallback: string): string {
   const i = path.lastIndexOf("/");
@@ -20,11 +21,13 @@ export function pasteTargetDir(
   return isDir(selected) ? selected : parentDir(selected, rootPath);
 }
 
-export function isPasteShortcut(
+/** Ctrl, or Cmd on macOS, with `key` and nothing else. */
+export function isModShortcut(
   e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">,
+  key: string,
   isMac: boolean,
 ): boolean {
-  if (e.key.toLowerCase() !== "v" || e.altKey || e.shiftKey) return false;
+  if (e.key.toLowerCase() !== key || e.altKey || e.shiftKey) return false;
   return isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
 }
 
@@ -38,6 +41,8 @@ type PasteOptions = {
   workspace: WorkspaceEnv;
   isCurrent: () => boolean;
   refresh: (destDir: string) => Promise<boolean>;
+  /** Moves items inside `root`; it asks about conflicts and reports errors. */
+  move: (sources: string[], destDir: string) => Promise<void>;
 };
 
 export function reportCopyFailures(result: CopyResult): void {
@@ -50,16 +55,32 @@ export function reportCopyFailures(result: CopyResult): void {
 }
 
 export async function pasteClipboardFiles(
-  destDir: string,
-  { root, workspace, isCurrent, refresh }: PasteOptions,
+  targetDir: string,
+  { root, workspace, isCurrent, refresh, move }: PasteOptions,
 ): Promise<string[]> {
+  let destDir = targetDir;
   let copyStarted = false;
   try {
-    const sources = await invoke<string[]>("fs_clipboard_paths");
+    const { paths: sources, cut } = await readClipboardFiles();
     if (!isCurrent()) return [];
     if (sources.length === 0) {
       toast.message("No files on the clipboard");
       return [];
+    }
+    // A folder is still selected right after it was copied: paste beside it.
+    if (destDir !== root && sources.includes(destDir)) {
+      destDir = parentDir(destDir, root);
+    }
+    // Items from elsewhere are copied, and the originals stay.
+    const prefix = root.endsWith("/") ? root : `${root}/`;
+    if (cut && sources.every((path) => path.startsWith(prefix))) {
+      await move(sources, destDir);
+      await clearClipboardFiles();
+      if (!isCurrent() || !(await refresh(destDir)) || !isCurrent()) return [];
+      const dest = destDir.endsWith("/") ? destDir : `${destDir}/`;
+      return sources.map(
+        (path) => dest + path.slice(path.lastIndexOf("/") + 1),
+      );
     }
     copyStarted = true;
     const result = await invoke<CopyResult>("fs_copy", {

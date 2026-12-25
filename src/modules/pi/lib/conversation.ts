@@ -27,7 +27,12 @@ import type {
   PiWidgetPlacement,
 } from "./protocol";
 import { type PiSequenceRun, parseSequence, SEQUENCE_KEY } from "./sequence";
-import { parseStartup, type PiStartup, STARTUP_KEY } from "./startup";
+import { type PiStartup, parseStartup, STARTUP_KEY } from "./startup";
+import {
+  type PiSubagentReport,
+  parseSubagents,
+  SUBAGENTS_KEY,
+} from "./subagents";
 
 export type PiBlock =
   | { type: "text"; text: string }
@@ -136,6 +141,8 @@ export type PiConversation = {
   dialogs: PiDialogRequest[];
   statusTexts: Record<string, string>;
   widgets: Record<string, PiWidget>;
+  /** The background runs of the subagents extension; null without any. */
+  subagents: PiSubagentReport | null;
   /** The latest text an extension wants in the prompt box. */
   editorText: { text: string } | null;
   /** The most recent ones only. */
@@ -174,6 +181,7 @@ export const initialConversation: PiConversation = {
   dialogs: [],
   statusTexts: {},
   widgets: {},
+  subagents: null,
   editorText: null,
   notifications: [],
 };
@@ -721,6 +729,9 @@ function applyUiRequest(
         const run = parseSequence(widgetLines);
         return run ? putSequence(state, run) : state;
       }
+      if (key === SUBAGENTS_KEY) {
+        return { ...state, subagents: parseSubagents(widgetLines) };
+      }
       if (!widgetLines) {
         return { ...state, widgets: without(state.widgets, key) };
       }
@@ -756,6 +767,7 @@ function applyExit(state: PiConversation, exit: PiExitInfo): PiConversation {
     exit,
     mcpQuiet: false,
     dialogs: [],
+    subagents: null,
     items: state.items.map((item) => {
       if (item.kind === "assistant" && item.streaming) {
         return { ...item, streaming: false };

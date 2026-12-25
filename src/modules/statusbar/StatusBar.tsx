@@ -3,12 +3,14 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { IS_WINDOWS } from "@/lib/platform";
 import { LspStatusPill } from "@/modules/lsp";
 import type { WorkspaceEnv } from "@/modules/workspace";
 import { IncognitoIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { CwdBreadcrumb } from "./CwdBreadcrumb";
 import { DiagnosticsBadge } from "./DiagnosticsBadge";
+import { NotificationToggle } from "./NotificationToggle";
 import { WorkspaceEnvSelector } from "./WorkspaceEnvSelector";
 
 type Props = {
@@ -52,6 +54,8 @@ export function StatusBar({
           </Tooltip>
         ) : null}
       </div>
+      {/* The other systems do not tell which notification was clicked. */}
+      {IS_WINDOWS && <NotificationToggle />}
     </footer>
   );
 }

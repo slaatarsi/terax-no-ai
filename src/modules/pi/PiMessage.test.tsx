@@ -124,6 +124,19 @@ it("marks the user's message, and offers to copy it and each reply", () => {
   expect(html.match(/aria-label="Copy reply"/g)).toHaveLength(2);
 });
 
+it("shows a table whole, without a frame of buttons", () => {
+  const table = "| a | b |\n| - | - |\n| 1 | 2 |";
+  const html = render([answer(2, "opus", text(table))]);
+  expect(html).toContain('data-streamdown="table"');
+  expect(html).not.toContain("max-height");
+  expect(html).not.toContain("Copy table");
+});
+
+it("dims the work but not the reply", () => {
+  const html = render([answer(2, "opus", thinking, text("b"))]);
+  expect(html.match(/ opacity-70 /g)).toHaveLength(1);
+});
+
 it("closes to one line that can still be copied", () => {
   const html = render([answer(2, "opus", text("a"))], { open: false });
   expect(html).toContain('aria-label="Show reply to: Line one');

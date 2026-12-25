@@ -10,14 +10,14 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import type { PiConversation } from "./lib/conversation";
 import {
+  ACCOUNT_USAGE_KEY,
   contextFigures,
-  highQuotas,
   LEVEL_WORDS,
   type PiSessionState,
   type PiUsageLevel,
   type PiUsagePart,
+  quotaParts,
   sessionState,
-  statusParts,
   usageParts,
 } from "./lib/view";
 
@@ -65,8 +65,9 @@ export function PiStatusBar({
   const who = [profile, account].filter(Boolean).join(" · ") || "pi";
   const context = stats && contextFigures(stats);
   const texts = Object.entries(statusTexts).filter(
-    ([key, text]) => key !== "mcp" && text.trim(),
+    ([key, text]) => key !== "mcp" && key !== ACCOUNT_USAGE_KEY && text.trim(),
   );
+  const quota = statusTexts[ACCOUNT_USAGE_KEY]?.trim();
   const usage = stats ? usageParts(stats) : [];
 
   return (
@@ -99,18 +100,13 @@ export function PiStatusBar({
           {context.percent === null ? "?" : `${Math.floor(context.percent)}%`}
         </span>
       )}
+      {quota && (
+        <span title={quota} className="min-w-0 truncate">
+          <QuotaText text={quota} />
+        </span>
+      )}
       {mcpMenu}
-      <div className="ml-auto flex min-w-0 items-center gap-2">
-        {texts.map(([key, text]) => {
-          const high = highQuotas(key, text);
-          return (
-            high && (
-              <span key={key} title={text} className="truncate">
-                <StatusText name={key} text={high} />
-              </span>
-            )
-          );
-        })}
+      <div className="ml-auto flex shrink-0 items-center">
         {(context || usage.length > 0 || texts.length > 0) && (
           <Popover open={open} onOpenChange={setOpen}>
             <PopoverTrigger asChild>
@@ -165,8 +161,8 @@ function ContextRing({ percent }: { percent: number | null }) {
   );
 }
 
-function StatusText({ name, text }: { name: string; text: string }) {
-  return statusParts(name, text).map((part, index) => (
+function QuotaText({ text }: { text: string }) {
+  return quotaParts(text).map((part, index) => (
     <span
       // biome-ignore lint/suspicious/noArrayIndexKey: the parts have no identity of their own
       key={index}
@@ -196,13 +192,7 @@ export function PiSessionDetails({
     <>
       <Section title="Context" rows={figures(context)} />
       <Section title="Usage" rows={figures(usage)} />
-      <Section
-        title="Extensions"
-        rows={texts.map(([key, text]) => [
-          key,
-          <StatusText key={key} name={key} text={text} />,
-        ])}
-      />
+      <Section title="Extensions" rows={texts} />
     </>
   );
 }

@@ -5,6 +5,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { PiTabStatus } from "@/modules/pi";
 import { useShortcutLabel } from "@/modules/shortcuts";
 import { labelFor, type Tab, TabIcon } from "@/modules/tabs";
 import {
@@ -562,6 +563,7 @@ function TabRow({
             </span>
           )}
         </span>
+        <PiTabStatus tabId={tab.id} />
         <button
           type="button"
           data-no-drag

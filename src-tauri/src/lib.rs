@@ -2,7 +2,9 @@ pub mod modules;
 
 #[cfg(target_os = "macos")]
 use modules::app_menu;
-use modules::{control, fs, git, history, local_update, lsp, pi, pty, shell, vibrancy, workspace};
+use modules::{
+    control, fs, git, history, local_update, lsp, notify, pi, pty, shell, vibrancy, workspace,
+};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
@@ -369,6 +371,8 @@ pub fn run() {
             fs::mutate::fs_delete_batch,
             fs::copy::fs_copy,
             fs::clipboard::fs_clipboard_paths,
+            fs::clipboard::fs_clipboard_write,
+            notify::pi_notify,
             fs::watch::fs_watch_add,
             fs::watch::fs_watch_remove,
             lsp::lsp_detect,
