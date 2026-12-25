@@ -2,6 +2,9 @@
 pub mod app_menu;
 #[cfg(feature = "bench")]
 pub mod bench;
+// Only the notifications of Windows use it.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub mod chime;
 pub mod control;
 pub mod fs;
 pub mod git;

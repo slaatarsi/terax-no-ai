@@ -14,16 +14,36 @@ pub async fn pi_notify(
     tab_id: u32,
     title: String,
     body: String,
+    sound: String,
 ) -> Result<(), String> {
     #[cfg(windows)]
     {
-        tauri::async_runtime::spawn_blocking(move || platform::show(&app, tab_id, &title, &body))
+        tauri::async_runtime::spawn_blocking(move || {
+            platform::show(&app, tab_id, &title, &body)?;
+            platform::play_sound(&sound)
+        })
+        .await
+        .map_err(|error| error.to_string())?
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, tab_id, title, body, sound);
+        Err("notifications are only supported on Windows".into())
+    }
+}
+
+/// Lets the user hear a sound in the settings.
+#[tauri::command]
+pub async fn pi_play_sound(sound: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        tauri::async_runtime::spawn_blocking(move || platform::play_sound(&sound))
             .await
             .map_err(|error| error.to_string())?
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, tab_id, title, body);
+        let _ = sound;
         Err("notifications are only supported on Windows".into())
     }
 }
@@ -49,6 +69,7 @@ fn xml_text(text: &str) -> String {
 #[cfg(windows)]
 mod platform {
     use super::{xml_text, CLICKED_EVENT};
+    use crate::modules::chime;
     use std::collections::HashMap;
     use std::sync::{Mutex, OnceLock, PoisonError};
     use tauri::{AppHandle, Emitter, Manager};
@@ -56,11 +77,40 @@ mod platform {
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::Foundation::TypedEventHandler;
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
+    use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
     use windows_sys::Win32::System::Registry::{RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ};
 
     /// The latest one of each tab: Windows reports a click only while the
     /// object lives.
     static SHOWN: Mutex<Option<HashMap<u32, ToastNotification>>> = Mutex::new(None);
+
+    /// A toast can only play the sounds of Windows itself unless the app is a
+    /// Store package. So the toast is silent and Terax plays its own sound.
+    pub fn play_sound(id: &str) -> Result<(), String> {
+        /// The latest one: Windows reads it for as long as it plays.
+        static PLAYED: Mutex<Option<(String, Vec<u8>)>> = Mutex::new(None);
+        let mut played = PLAYED.lock().unwrap_or_else(PoisonError::into_inner);
+        if played.as_ref().is_none_or(|(last, _)| last != id) {
+            let wav = chime::wav(id).ok_or_else(|| format!("unknown sound: {id}"))?;
+            // Stops the previous sound before its memory goes away.
+            unsafe { PlaySoundW(std::ptr::null(), std::ptr::null_mut(), 0) };
+            *played = Some((id.to_owned(), wav));
+        }
+        let Some((_, wav)) = played.as_ref() else {
+            return Ok(());
+        };
+        let started = unsafe {
+            PlaySoundW(
+                wav.as_ptr().cast(),
+                std::ptr::null_mut(),
+                SND_MEMORY | SND_ASYNC | SND_NODEFAULT,
+            )
+        };
+        if started == 0 {
+            return Err("the notification sound did not play".into());
+        }
+        Ok(())
+    }
 
     fn set_registry_text(key: &str, name: &str, value: &str) -> Result<(), String> {
         let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();

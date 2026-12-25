@@ -49,8 +49,11 @@ export function finishedMessage(
 }
 
 function notify(tabId: number, title: string, body: string): void {
-  if (!usePreferencesStore.getState().piNotifications) return;
-  invoke("pi_notify", { tabId, title, body }).catch((e) =>
+  const { piNotifications, piNotificationSound } =
+    usePreferencesStore.getState();
+  if (!piNotifications) return;
+  const sound = piNotificationSound;
+  invoke("pi_notify", { tabId, title, body, sound }).catch((e) =>
     console.warn("Could not send the notification", e),
   );
 }
