@@ -1,12 +1,16 @@
 //! The notification sounds. They are computed when needed: ten recordings
-//! would add about 2 MB to the bundle.
+//! would add about 5 MB to the bundle.
+//!
+//! What keeps them pleasant: one to three notes, most energy below 1.5 kHz, a
+//! rounded attack, few and quickly fading overtones, and a smooth room.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-const RATE: usize = 44_100;
-const PEAK: f32 = 0.9;
+const RATE: usize = 48_000;
+const SECONDS: f32 = 2.8;
+const PEAK: f32 = 0.7;
 /// Of the loudest tenth of a second, so that all sounds are about as loud.
-const LOUDNESS: f32 = 0.24;
+const LOUDNESS: f32 = 0.17;
 
 struct Instrument {
     /// Frequency ratio, gain, and share of the decay time of the note.
@@ -16,8 +20,8 @@ struct Instrument {
     glide: f32,
     /// Depth of a slow pulse in the volume.
     tremolo: f32,
-    /// Noise of the strike.
-    strike: f32,
+    /// Muffled noise of the mallet or finger.
+    touch: f32,
 }
 
 /// Start in seconds, MIDI pitch, gain, decay in seconds, and pan from -1 to 1.
@@ -28,246 +32,195 @@ struct Sound {
     id: &'static str,
     instrument: Instrument,
     notes: &'static [Note],
+    /// Energy of the room compared with the notes.
     room: f32,
-    seconds: f32,
 }
 
 const SOUNDS: [Sound; 10] = [
-    // Struck glass: a quick rising call, a gap, and a bright answer.
+    // Soft mallet on glass: a rising fifth.
     Sound {
-        id: "beacon",
+        id: "pearl",
         instrument: Instrument {
             partials: &[
                 (1.0, 1.0, 1.0),
-                (2.001, 0.35, 0.6),
-                (2.76, 0.28, 0.35),
-                (5.4, 0.12, 0.15),
+                (2.0, 0.16, 0.6),
+                (2.76, 0.1, 0.22),
+                (4.07, 0.05, 0.1),
             ],
-            attack: 0.003,
+            attack: 0.005,
             glide: 1.0,
             tremolo: 0.0,
-            strike: 0.05,
+            touch: 0.1,
         },
         notes: &[
-            (0.0, 83.0, 0.75, 0.16, -0.3),
-            (0.09, 90.0, 0.8, 0.16, 0.0),
-            (0.18, 95.0, 0.9, 0.28, 0.3),
-            (0.46, 92.0, 0.85, 0.22, -0.2),
-            (0.60, 97.0, 1.0, 0.45, 0.2),
-            (0.60, 85.0, 0.5, 0.55, 0.0),
-        ],
-        room: 0.3,
-        seconds: 2.2,
-    },
-    // A warm chord that opens note by note.
-    Sound {
-        id: "aurora",
-        instrument: Instrument {
-            partials: &[
-                (1.0, 1.0, 1.0),
-                (1.004, 0.7, 1.0),
-                (2.0, 0.4, 0.8),
-                (3.0, 0.18, 0.6),
-                (4.01, 0.08, 0.5),
-            ],
-            attack: 0.045,
-            glide: 1.0,
-            tremolo: 0.2,
-            strike: 0.0,
-        },
-        notes: &[
-            (0.0, 74.0, 0.8, 0.8, 0.0),
-            (0.13, 81.0, 0.8, 0.7, -0.5),
-            (0.26, 86.0, 0.8, 0.7, 0.5),
-            (0.39, 90.0, 0.8, 0.7, -0.3),
-            (0.56, 92.0, 0.9, 0.8, 0.3),
-        ],
-        room: 0.55,
-        seconds: 3.0,
-    },
-    // Thumb piano: a playful run.
-    Sound {
-        id: "kalimba",
-        instrument: Instrument {
-            partials: &[
-                (1.0, 1.0, 1.0),
-                (2.0, 0.15, 0.7),
-                (5.42, 0.25, 0.16),
-                (8.9, 0.08, 0.08),
-            ],
-            attack: 0.002,
-            glide: 1.0,
-            tremolo: 0.0,
-            strike: 0.2,
-        },
-        notes: &[
-            (0.0, 79.0, 0.8, 0.3, -0.4),
-            (0.09, 84.0, 0.8, 0.3, 0.3),
-            (0.18, 86.0, 0.85, 0.3, -0.2),
-            (0.27, 91.0, 1.0, 0.35, 0.4),
-            (0.48, 88.0, 0.85, 0.35, -0.3),
-            (0.63, 96.0, 1.0, 0.45, 0.2),
+            (0.0, 74.0, 0.8, 0.3, -0.15),
+            (0.13, 81.0, 1.0, 0.42, 0.15),
+            (0.13, 69.0, 0.3, 0.45, 0.0),
         ],
         room: 0.22,
-        seconds: 2.0,
     },
-    // Rosewood bars in an off-beat rhythm.
+    // Felt mallet on wood: two low, round notes.
     Sound {
-        id: "marimba",
+        id: "velvet",
         instrument: Instrument {
-            partials: &[(1.0, 1.0, 1.0), (3.98, 0.35, 0.3), (9.9, 0.12, 0.1)],
-            attack: 0.002,
+            partials: &[(1.0, 1.0, 1.0), (3.93, 0.12, 0.14), (2.0, 0.06, 0.5)],
+            attack: 0.006,
             glide: 1.0,
             tremolo: 0.0,
-            strike: 0.3,
+            touch: 0.22,
+        },
+        notes: &[(0.0, 69.0, 0.9, 0.22, -0.15), (0.15, 76.0, 1.0, 0.32, 0.15)],
+        room: 0.16,
+    },
+    // Vibraphone: an open chord, gently rolled.
+    Sound {
+        id: "opal",
+        instrument: Instrument {
+            partials: &[(1.0, 1.0, 1.0), (4.0, 0.09, 0.25), (2.0, 0.05, 0.7)],
+            attack: 0.008,
+            glide: 1.0,
+            tremolo: 0.18,
+            touch: 0.06,
         },
         notes: &[
-            (0.0, 76.0, 1.0, 0.18, -0.3),
-            (0.12, 76.0, 0.6, 0.14, -0.3),
-            (0.24, 83.0, 1.0, 0.2, 0.2),
-            (0.48, 81.0, 0.8, 0.18, -0.1),
-            (0.60, 88.0, 1.0, 0.28, 0.3),
-            (0.60, 76.0, 0.7, 0.3, -0.3),
+            (0.0, 67.0, 0.8, 0.55, -0.3),
+            (0.07, 74.0, 0.8, 0.55, 0.0),
+            (0.14, 83.0, 0.75, 0.6, 0.3),
+        ],
+        room: 0.25,
+    },
+    // A round water drop and its answer.
+    Sound {
+        id: "dew",
+        instrument: Instrument {
+            partials: &[(1.0, 1.0, 1.0), (2.0, 0.05, 0.5)],
+            attack: 0.007,
+            glide: 0.72,
+            tremolo: 0.0,
+            touch: 0.0,
+        },
+        notes: &[(0.0, 76.0, 0.9, 0.11, -0.2), (0.16, 83.0, 1.0, 0.17, 0.2)],
+        room: 0.3,
+    },
+    // A breath of light: two notes that swell.
+    Sound {
+        id: "halo",
+        instrument: Instrument {
+            partials: &[
+                (1.0, 1.0, 1.0),
+                (1.0025, 0.6, 1.0),
+                (2.0, 0.18, 0.8),
+                (3.0, 0.05, 0.6),
+            ],
+            attack: 0.07,
+            glide: 1.0,
+            tremolo: 0.0,
+            touch: 0.0,
+        },
+        notes: &[
+            (0.0, 69.0, 0.8, 0.42, -0.25),
+            (0.2, 76.0, 0.9, 0.5, 0.25),
+            (0.2, 81.0, 0.35, 0.45, 0.0),
+        ],
+        room: 0.45,
+    },
+    // Electric piano: a warm chord with a high note.
+    Sound {
+        id: "ember",
+        instrument: Instrument {
+            partials: &[
+                (1.0, 1.0, 1.0),
+                (2.0, 0.22, 0.5),
+                (3.0, 0.07, 0.35),
+                (7.0, 0.035, 0.08),
+            ],
+            attack: 0.004,
+            glide: 1.0,
+            tremolo: 0.08,
+            touch: 0.08,
+        },
+        notes: &[
+            (0.0, 65.0, 0.7, 0.5, -0.2),
+            (0.0, 72.0, 0.7, 0.5, 0.1),
+            (0.16, 79.0, 0.9, 0.55, 0.2),
+        ],
+        room: 0.18,
+    },
+    // Nylon strings: three light plucks.
+    Sound {
+        id: "silk",
+        instrument: Instrument {
+            partials: &[
+                (1.0, 1.0, 1.0),
+                (2.0, 0.32, 0.6),
+                (3.0, 0.14, 0.42),
+                (4.0, 0.06, 0.3),
+                (5.0, 0.025, 0.22),
+            ],
+            attack: 0.004,
+            glide: 1.0,
+            tremolo: 0.0,
+            touch: 0.12,
+        },
+        notes: &[
+            (0.0, 69.0, 0.75, 0.32, -0.25),
+            (0.095, 73.0, 0.8, 0.32, 0.0),
+            (0.19, 80.0, 1.0, 0.42, 0.25),
         ],
         room: 0.2,
-        seconds: 1.8,
     },
-    // Water drops: each note bends upwards.
+    // One clear bell with its octave below.
     Sound {
-        id: "droplet",
-        instrument: Instrument {
-            partials: &[(1.0, 1.0, 1.0), (2.0, 0.12, 0.6)],
-            attack: 0.004,
-            glide: 0.45,
-            tremolo: 0.0,
-            strike: 0.0,
-        },
-        notes: &[
-            (0.0, 84.0, 0.9, 0.09, -0.5),
-            (0.13, 91.0, 0.9, 0.09, 0.4),
-            (0.36, 88.0, 0.9, 0.09, -0.2),
-            (0.49, 96.0, 1.0, 0.14, 0.3),
-        ],
-        room: 0.45,
-        seconds: 1.8,
-    },
-    // A falling sparkle that jumps back up.
-    Sound {
-        id: "crystal",
-        instrument: Instrument {
-            partials: &[(1.0, 1.0, 1.0), (1.003, 0.5, 1.0), (2.76, 0.2, 0.4)],
-            attack: 0.002,
-            glide: 1.0,
-            tremolo: 0.0,
-            strike: 0.04,
-        },
-        notes: &[
-            (0.0, 103.0, 0.7, 0.3, 0.6),
-            (0.07, 100.0, 0.75, 0.3, 0.3),
-            (0.14, 98.0, 0.8, 0.3, 0.0),
-            (0.21, 95.0, 0.85, 0.3, -0.3),
-            (0.28, 91.0, 0.9, 0.4, -0.6),
-            (0.52, 103.0, 0.9, 0.5, 0.2),
-        ],
-        room: 0.45,
-        seconds: 2.4,
-    },
-    // Two singing bowls with a slow shimmer.
-    Sound {
-        id: "temple",
+        id: "lumen",
         instrument: Instrument {
             partials: &[
                 (1.0, 1.0, 1.0),
-                (1.005, 0.8, 1.0),
-                (2.71, 0.5, 0.6),
-                (5.15, 0.25, 0.3),
-                (8.2, 0.1, 0.12),
+                (1.0018, 0.35, 1.0),
+                (2.0, 0.14, 0.55),
+                (3.01, 0.06, 0.25),
             ],
+            attack: 0.005,
+            glide: 1.0,
+            tremolo: 0.0,
+            touch: 0.05,
+        },
+        notes: &[(0.0, 81.0, 1.0, 0.55, 0.05), (0.0, 69.0, 0.45, 0.6, -0.05)],
+        room: 0.32,
+    },
+    // A singing bowl, deep and slow.
+    Sound {
+        id: "haven",
+        instrument: Instrument {
+            partials: &[
+                (1.0, 1.0, 1.0),
+                (1.004, 0.55, 1.0),
+                (2.71, 0.16, 0.45),
+                (5.15, 0.03, 0.15),
+            ],
+            attack: 0.014,
+            glide: 1.0,
+            tremolo: 0.0,
+            touch: 0.06,
+        },
+        notes: &[(0.0, 64.0, 1.0, 0.7, 0.0), (0.02, 71.0, 0.35, 0.6, 0.1)],
+        room: 0.35,
+    },
+    // Thumb piano: a small skip upwards.
+    Sound {
+        id: "petal",
+        instrument: Instrument {
+            partials: &[(1.0, 1.0, 1.0), (2.0, 0.07, 0.6), (5.4, 0.05, 0.07)],
             attack: 0.004,
             glide: 1.0,
             tremolo: 0.0,
-            strike: 0.1,
-        },
-        notes: &[(0.0, 69.0, 1.0, 0.9, -0.3), (0.42, 76.0, 0.9, 1.0, 0.3)],
-        room: 0.4,
-        seconds: 3.2,
-    },
-    // Two deep-sea pings, each with fading echoes.
-    Sound {
-        id: "sonar",
-        instrument: Instrument {
-            partials: &[(1.0, 1.0, 1.0), (2.0, 0.08, 0.5), (3.0, 0.05, 0.3)],
-            attack: 0.006,
-            glide: 1.06,
-            tremolo: 0.0,
-            strike: 0.0,
+            touch: 0.16,
         },
         notes: &[
-            (0.0, 88.0, 1.0, 0.25, 0.0),
-            (0.2, 88.0, 0.3, 0.25, -0.8),
-            (0.4, 88.0, 0.12, 0.25, 0.8),
-            (0.7, 93.0, 1.0, 0.3, 0.0),
-            (0.9, 93.0, 0.3, 0.3, 0.8),
-            (1.1, 93.0, 0.12, 0.3, -0.8),
+            (0.0, 74.0, 0.8, 0.2, -0.2),
+            (0.09, 78.0, 0.75, 0.2, 0.05),
+            (0.22, 81.0, 1.0, 0.34, 0.2),
         ],
-        room: 0.55,
-        seconds: 2.6,
-    },
-    // A synthesizer that jumps between octaves from side to side.
-    Sound {
-        id: "orbit",
-        instrument: Instrument {
-            partials: &[
-                (1.0, 1.0, 1.0),
-                (3.0, 0.33, 0.6),
-                (5.0, 0.2, 0.4),
-                (7.0, 0.12, 0.3),
-            ],
-            attack: 0.003,
-            glide: 1.0,
-            tremolo: 0.0,
-            strike: 0.0,
-        },
-        notes: &[
-            (0.0, 76.0, 0.8, 0.07, -0.8),
-            (0.07, 88.0, 0.7, 0.07, 0.8),
-            (0.14, 79.0, 0.8, 0.07, -0.6),
-            (0.21, 91.0, 0.7, 0.07, 0.6),
-            (0.28, 83.0, 0.9, 0.07, -0.4),
-            (0.35, 95.0, 0.8, 0.07, 0.4),
-            (0.49, 88.0, 1.0, 0.25, 0.0),
-        ],
-        room: 0.28,
-        seconds: 1.6,
-    },
-    // Plucked strings: a fast sweep up to a held note.
-    Sound {
-        id: "harp",
-        instrument: Instrument {
-            partials: &[
-                (1.0, 1.0, 1.0),
-                (2.0, 0.5, 0.7),
-                (3.0, 0.3, 0.5),
-                (4.0, 0.18, 0.4),
-                (5.0, 0.1, 0.3),
-                (6.0, 0.06, 0.25),
-            ],
-            attack: 0.002,
-            glide: 1.0,
-            tremolo: 0.0,
-            strike: 0.08,
-        },
-        notes: &[
-            (0.0, 74.0, 0.7, 0.5, -0.6),
-            (0.055, 78.0, 0.7, 0.5, -0.4),
-            (0.11, 81.0, 0.75, 0.5, -0.2),
-            (0.165, 85.0, 0.75, 0.5, 0.0),
-            (0.22, 88.0, 0.8, 0.5, 0.2),
-            (0.275, 93.0, 0.85, 0.5, 0.4),
-            (0.45, 98.0, 1.0, 0.6, 0.1),
-        ],
-        room: 0.38,
-        seconds: 2.4,
+        room: 0.18,
     },
 ];
 
@@ -278,16 +231,18 @@ pub fn wav(id: &str) -> Option<Vec<u8>> {
 }
 
 fn render(sound: &Sound) -> [Vec<f32>; 2] {
-    let len = (sound.seconds * RATE as f32) as usize;
+    let len = (SECONDS * RATE as f32) as usize;
     let mut out = [vec![0.0; len], vec![0.0; len]];
     for note in sound.notes {
         add_note(&mut out, &sound.instrument, note);
     }
-    for (channel, samples) in out.iter_mut().enumerate() {
-        add_room(samples, sound.room, channel * 23);
-        let fade = RATE / 4;
-        for (left, sample) in samples.iter_mut().rev().take(fade).enumerate() {
-            *sample *= left as f32 / fade as f32;
+    let wet = room(&out);
+    let gain = (sound.room * energy(&out) / energy(&wet)).sqrt();
+    let fade = len / 4;
+    for (dry, wet) in out.iter_mut().zip(&wet) {
+        for (index, (dry, wet)) in dry.iter_mut().zip(wet).enumerate() {
+            let left = ((len - 1 - index) as f32 / fade as f32).min(1.0);
+            *dry = (*dry + wet * gain) * (0.5 - 0.5 * (PI * left).cos());
         }
     }
     let gain = (PEAK / peak(&out)).min(LOUDNESS / loudness(&out));
@@ -303,62 +258,83 @@ fn add_note(
     let hz = 440.0 * ((pitch - 69.0) / 12.0).exp2();
     let (right, left) = ((pan + 1.0) / 2.0 * FRAC_PI_2).sin_cos();
     let start = (start * RATE as f32) as usize;
-    let mut noise = 0x9e37_79b9_u32;
-    let mut phase = 0.0_f64;
-    for index in start..out[0].len() {
-        let t = (index - start) as f32 / RATE as f32;
-        if t > decay * 8.0 {
-            break;
-        }
-        let mut sample = 0.0;
-        for &(ratio, level, share) in instrument.partials {
-            // Higher ones would come out as wrong tones.
-            if hz * ratio < 18_000.0 {
+    let [out_left, out_right] = out;
+    // Slightly out of tune with each other, which makes the note wide.
+    for (out, level, detune) in [(out_left, left, 0.9996), (out_right, right, 1.0004)] {
+        let mut noise = 0x9e37_79b9_u32;
+        let mut muffled = [0.0_f32; 2];
+        let mut phase = 0.0_f64;
+        for (index, out) in out[start..].iter_mut().enumerate() {
+            let t = index as f32 / RATE as f32;
+            let mut sample = 0.0;
+            for &(ratio, level, share) in instrument.partials {
                 let turn = (phase * f64::from(ratio)).fract() as f32;
                 sample += level * (-t / (decay * share)).exp() * (TAU * turn).sin();
             }
+            noise ^= noise << 13;
+            noise ^= noise >> 17;
+            noise ^= noise << 5;
+            let hiss = noise as f32 / u32::MAX as f32 * 2.0 - 1.0;
+            muffled[0] += 0.12 * (hiss - muffled[0]);
+            muffled[1] += 0.12 * (muffled[0] - muffled[1]);
+            sample += instrument.touch * 4.0 * muffled[1] * (-t / 0.012).exp();
+            sample *= 0.5 - 0.5 * (PI * (t / instrument.attack).min(1.0)).cos();
+            sample *= 1.0 - instrument.tremolo * (0.5 - 0.5 * (TAU * 4.5 * t).cos());
+            *out += sample * gain * level;
+            let bend = 1.0 + (instrument.glide - 1.0) * (-t / 0.025).exp();
+            phase += f64::from(hz * bend * detune) / RATE as f64;
         }
-        noise ^= noise << 13;
-        noise ^= noise >> 17;
-        noise ^= noise << 5;
-        let hiss = noise as f32 / u32::MAX as f32 * 2.0 - 1.0;
-        sample += instrument.strike * hiss * (-t / 0.006).exp();
-        sample *= gain * (t / instrument.attack).min(1.0);
-        sample *= 1.0 - instrument.tremolo * (0.5 - 0.5 * (TAU * 5.5 * t).cos());
-        out[0][index] += sample * left;
-        out[1][index] += sample * right;
-        let bend = 1.0 + (instrument.glide - 1.0) * (-t / 0.03).exp();
-        phase += f64::from(hz * bend) / RATE as f64;
     }
 }
 
-/// Schroeder reverb. The spread makes the two channels differ, which gives
-/// the room its width.
-fn add_room(samples: &mut [f32], room: f32, spread: usize) {
-    let mut wet = vec![0.0; samples.len()];
-    for delay in [1116, 1188, 1277, 1356, 1422, 1491] {
-        let mut line = vec![0.0; delay + spread];
-        let mut damped = 0.0;
-        for (index, (&dry, wet)) in samples.iter().zip(&mut wet).enumerate() {
-            let slot = index % line.len();
-            let echo: f32 = line[slot];
-            damped = echo * 0.7 + damped * 0.3;
-            line[slot] = dry + damped * 0.82;
-            *wet += echo;
+/// A feedback delay network: eight echoes that feed each other become so dense
+/// that no single one rings.
+fn room(dry: &[Vec<f32>; 2]) -> [Vec<f32>; 2] {
+    const DELAYS: [usize; 8] = [1439, 1667, 1931, 2203, 2503, 2803, 3203, 3571];
+    const FADE_SECONDS: f32 = 1.5;
+    let input = [0, 1].map(|side| {
+        let mut samples = dry[side].clone();
+        for delay in [
+            142 + side * 9,
+            379 + side * 14,
+            107 + side * 6,
+            277 + side * 10,
+        ] {
+            let mut line = vec![0.0; delay];
+            for (index, sample) in samples.iter_mut().enumerate() {
+                let slot = index % delay;
+                let echo: f32 = line[slot];
+                line[slot] = *sample + echo * 0.65;
+                *sample = echo - line[slot] * 0.65;
+            }
+        }
+        samples
+    });
+    let mut lines = DELAYS.map(|delay| vec![0.0_f32; delay]);
+    let mut damped = [0.0_f32; 8];
+    let mut wet = [vec![0.0; dry[0].len()], vec![0.0; dry[0].len()]];
+    for index in 0..dry[0].len() {
+        for (line, (damped, delay)) in damped.iter_mut().zip(DELAYS).enumerate() {
+            *damped += 0.45 * (lines[line][index % delay] - *damped);
+        }
+        let shared = damped.iter().sum::<f32>() / 4.0;
+        for (line, delay) in DELAYS.into_iter().enumerate() {
+            let side = line % 2;
+            let sign = if line % 4 < 2 { 1.0 } else { -1.0 };
+            wet[side][index] += sign * damped[line];
+            let keep = 0.001_f32.powf(delay as f32 / RATE as f32 / FADE_SECONDS);
+            lines[line][index % delay] = input[side][index] + keep * (damped[line] - shared);
         }
     }
-    for delay in [556, 441, 341] {
-        let mut line = vec![0.0; delay + spread];
-        for (index, wet) in wet.iter_mut().enumerate() {
-            let slot = index % line.len();
-            let echo: f32 = line[slot];
-            line[slot] = *wet + echo * 0.5;
-            *wet = echo - *wet * 0.5;
-        }
-    }
-    for (sample, wet) in samples.iter_mut().zip(wet) {
-        *sample += wet * room * 0.25;
-    }
+    wet
+}
+
+fn energy(channels: &[Vec<f32>; 2]) -> f32 {
+    channels
+        .iter()
+        .flatten()
+        .map(|sample| sample * sample)
+        .sum()
 }
 
 fn peak(channels: &[Vec<f32>; 2]) -> f32 {
@@ -398,7 +374,7 @@ fn encode([left, right]: &[Vec<f32>; 2]) -> Vec<u8> {
     out.extend_from_slice(&size.to_le_bytes());
     for (left, right) in left.iter().zip(right) {
         for sample in [left, right] {
-            out.extend_from_slice(&((sample * 32_767.0) as i16).to_le_bytes());
+            out.extend_from_slice(&((sample * 32_767.0).round() as i16).to_le_bytes());
         }
     }
     out
@@ -414,7 +390,7 @@ mod tests {
             let out = render(sound);
             let (peak, loudness) = (peak(&out), loudness(&out));
             assert!(peak <= PEAK + 0.001, "{}: peak {peak}", sound.id);
-            assert!(loudness > 0.15, "{}: loudness {loudness}", sound.id);
+            assert!(loudness > 0.12, "{}: loudness {loudness}", sound.id);
         }
     }
 
@@ -432,7 +408,7 @@ mod tests {
 
     #[test]
     fn wav_has_the_size_it_states() {
-        let wav = wav("beacon").unwrap();
+        let wav = wav("pearl").unwrap();
         assert_eq!(wav[4..8], (wav.len() as u32 - 8).to_le_bytes());
         assert_eq!(wav[40..44], (wav.len() as u32 - 44).to_le_bytes());
         assert!(super::wav("unknown").is_none());
