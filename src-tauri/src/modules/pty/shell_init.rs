@@ -174,6 +174,9 @@ fn apply_common(
         cmd.env("TERAX_CONTROL_ADDR", &control.address);
         cmd.env("TERAX_CONTROL_TOKEN", &control.token);
         cmd.env("TERAX_PANE_ID", control.pane_id.to_string());
+        if let Some(space_id) = &control.space_id {
+            cmd.env("TERAX_SPACE_ID", space_id);
+        }
         if let Some(path) = &control.cli_path {
             cmd.env("TERAX_CLI", path);
         }
@@ -1137,6 +1140,7 @@ mod tests {
             address: "127.0.0.1:1234".into(),
             token: "secret".into(),
             pane_id: 42,
+            space_id: Some("s1".into()),
             cli_path: Some("/app/terax-cli".into()),
             cli_bin_dir: Some(std::path::PathBuf::from("/app/bin")),
         };
@@ -1151,6 +1155,7 @@ mod tests {
             Some(OsStr::new("secret"))
         );
         assert_eq!(command.get_env("TERAX_PANE_ID"), Some(OsStr::new("42")));
+        assert_eq!(command.get_env("TERAX_SPACE_ID"), Some(OsStr::new("s1")));
         assert_eq!(
             command.get_env("TERAX_CLI"),
             Some(OsStr::new("/app/terax-cli"))

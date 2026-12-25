@@ -209,7 +209,9 @@ it("follows output until the user scrolls up, and again from the bottom", () => 
 it("resumes a session only once Pi has saved it", () => {
   const state: PiConversation = { ...initialConversation, sessionId: "new" };
   expect(resumableSessionId(state, null)).toBeNull();
-  expect(resumableSessionId(state, "old")).toBe("old");
+  expect(resumableSessionId(state, "old")).toBeNull();
+  expect(resumableSessionId(state, "new")).toBe("new");
+  expect(resumableSessionId(initialConversation, "old")).toBe("old");
   expect(resumableSessionId({ ...state, items: [user(1, "a")] }, null)).toBe(
     "new",
   );

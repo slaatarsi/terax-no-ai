@@ -103,6 +103,7 @@ export async function openPty(
   shell?: string,
   paneId?: number,
   requireCwd = false,
+  spaceId?: string,
 ): Promise<PtySession> {
   const stream = outputHub();
   let id: number | null = null;
@@ -158,6 +159,7 @@ export async function openPty(
       blocks: blocks ?? false,
       shell: shell ?? null,
       paneId: paneId ?? null,
+      spaceId: spaceId ?? null,
       presentation: presentation ?? null,
     });
   } catch (error) {

@@ -22,6 +22,7 @@ type LeafBundle = {
 
 type Props = {
   node: PaneNode;
+  spaceId: string;
   tabVisible: boolean;
   activeLeafId: number;
   blocks: boolean;
@@ -32,7 +33,14 @@ type Props = {
 export function PaneTreeView(props: Props) {
   const { node } = props;
   if (node.kind === "leaf") {
-    const { tabVisible, activeLeafId, blocks, onFocusLeaf, getBundle } = props;
+    const {
+      spaceId,
+      tabVisible,
+      activeLeafId,
+      blocks,
+      onFocusLeaf,
+      getBundle,
+    } = props;
     const focused = node.id === activeLeafId;
     const b = getBundle(node.id);
     return (
@@ -50,6 +58,7 @@ export function PaneTreeView(props: Props) {
       >
         <TerminalPane
           leafId={node.id}
+          spaceId={spaceId}
           visible={tabVisible}
           focused={focused}
           initialCwd={node.cwd}

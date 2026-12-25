@@ -11,6 +11,7 @@ import {
   HistoryIcon,
   MoreHorizontalIcon,
   PackageIcon,
+  RefreshIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type { ComponentProps } from "react";
@@ -21,10 +22,18 @@ import type { PiPromptBox } from "./PiPromptBox";
 
 type Props = ComponentProps<typeof PiGitContext> &
   Pick<ComponentProps<typeof PiPromptBox>, "onSend"> & {
+    canReload: boolean;
+    onReload: () => void;
     onPickSession: (cwd: string) => void;
   };
 
-export function PiHeader({ onSend, onPickSession, ...context }: Props) {
+export function PiHeader({
+  canReload,
+  onSend,
+  onReload,
+  onPickSession,
+  ...context
+}: Props) {
   const { cwd, status } = context;
   // `runBuiltinCommand` refuses `/new` and `/compact` in every other status.
   const refused = status !== "idle";
@@ -53,6 +62,28 @@ export function PiHeader({ onSend, onPickSession, ...context }: Props) {
         <Button
           size="icon-xs"
           variant="ghost"
+          aria-label="New session"
+          title="New session"
+          className="rounded-md"
+          disabled={refused}
+          onClick={() => run("/new")}
+        >
+          <HugeiconsIcon icon={Add01Icon} className="size-3.5" />
+        </Button>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label="Reload Pi"
+          title="Reload Pi and resume this chat"
+          className="rounded-md"
+          disabled={!canReload}
+          onClick={onReload}
+        >
+          <HugeiconsIcon icon={RefreshIcon} className="size-3.5" />
+        </Button>
+        <Button
+          size="icon-xs"
+          variant="ghost"
           aria-label="Session history"
           title="Session history"
           className="rounded-md"
@@ -73,10 +104,6 @@ export function PiHeader({ onSend, onPickSession, ...context }: Props) {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-60">
-            <DropdownMenuItem disabled={refused} onSelect={() => run("/new")}>
-              <HugeiconsIcon icon={Add01Icon} />
-              New session
-            </DropdownMenuItem>
             <DropdownMenuItem
               disabled={refused}
               onSelect={() => run("/compact")}

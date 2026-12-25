@@ -65,12 +65,13 @@ pub struct ShellControlEnv {
     pub address: String,
     pub token: String,
     pub pane_id: u32,
+    pub space_id: Option<String>,
     pub cli_path: Option<String>,
     pub cli_bin_dir: Option<PathBuf>,
 }
 
 impl ControlState {
-    pub fn shell_env(&self, pane_id: u32) -> Option<ShellControlEnv> {
+    pub fn shell_env(&self, pane_id: u32, space_id: Option<String>) -> Option<ShellControlEnv> {
         if self.0.shutting_down.load(Ordering::Acquire) {
             return None;
         }
@@ -82,6 +83,7 @@ impl ControlState {
             address: runtime.address.clone(),
             token: runtime.token.clone(),
             pane_id,
+            space_id,
             cli_path: runtime.cli_path.as_ref().map(fs::to_canon),
             cli_bin_dir: runtime.launcher_dir.clone(),
         })
@@ -954,9 +956,9 @@ mod tests {
                 launcher_dir: None,
             })
             .is_ok());
-        assert!(state.shell_env(7).is_some());
+        assert!(state.shell_env(7, None).is_some());
         state.shutdown();
-        assert!(state.shell_env(7).is_none());
+        assert!(state.shell_env(7, None).is_none());
     }
 
     #[test]

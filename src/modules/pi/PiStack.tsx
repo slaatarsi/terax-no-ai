@@ -44,6 +44,7 @@ export function PiStack({
           >
             <PiPane
               tabId={t.id}
+              spaceId={t.spaceId}
               profile={t.profile}
               sessionId={t.sessionId}
               cwd={t.cwd}

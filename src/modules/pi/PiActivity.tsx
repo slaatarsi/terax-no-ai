@@ -190,7 +190,7 @@ const ThinkingRow = memo(function ThinkingRow({
         />
         Thinking
       </CollapsibleTrigger>
-      <CollapsibleContent className="mt-1 ml-1.5 max-w-[42em] border-l border-border/60 pl-3 text-xs leading-[1.6] whitespace-pre-wrap text-pi-muted [overflow-wrap:anywhere]">
+      <CollapsibleContent className="mt-1 ml-1.5 border-l border-border/60 pl-3 text-xs leading-[1.6] whitespace-pre-wrap text-pi-muted [overflow-wrap:anywhere]">
         {text}
       </CollapsibleContent>
     </Collapsible>

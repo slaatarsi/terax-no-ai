@@ -103,6 +103,7 @@ export function TerminalStack({
           >
             <PaneTreeView
               node={t.paneTree}
+              spaceId={t.spaceId}
               tabVisible={tabVisible}
               activeLeafId={t.activeLeafId}
               blocks={t.blocks ?? false}

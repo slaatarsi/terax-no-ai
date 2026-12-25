@@ -85,6 +85,7 @@ it("starts in the starting state with a labelled conversation", () => {
   const html = renderToString(
     <PiPane
       tabId={1}
+      spaceId="s1"
       profile="pi-work"
       sessionId={null}
       cwd="C:\work\project"
@@ -378,9 +379,10 @@ it("shows the state, the context and a button for the rest in the footer", () =>
   ])
     expect(footer).toContain(text);
   expect(footer).not.toContain("ext ready");
+  expect(footer).not.toContain("animate-pulse");
 });
 
-it("calls a compaction work in the footer", () => {
+it("calls a compaction work in the footer, which pulses", () => {
   const html = render({
     status: "idle",
     items: [
@@ -393,7 +395,9 @@ it("calls a compaction work in the footer", () => {
       },
     ],
   });
-  expect(html.slice(html.indexOf("<footer"))).toContain("Working");
+  const footer = html.slice(html.indexOf("<footer"));
+  expect(footer).toContain("Working");
+  expect(footer).toContain("animate-pulse");
 });
 
 it("collapses every reply but the latest", () => {

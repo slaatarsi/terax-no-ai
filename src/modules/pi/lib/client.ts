@@ -13,6 +13,8 @@ export type PiSpawnConfig = {
   profile: string | null;
   sessionId: string | null;
   cwd: string;
+  /** Lets Pi extensions keep settings per space, such as the account. */
+  spaceId: string;
 };
 
 export type PiClientCallbacks = {
@@ -62,6 +64,7 @@ export class PiClient {
       profile: config.profile,
       sessionId: config.sessionId,
       cwd: config.cwd,
+      spaceId: config.spaceId,
       workspace: currentWorkspaceEnv(),
       extensionScreens: true,
       onMessage,

@@ -75,7 +75,12 @@ export function PiStatusBar({
     // factors make the account give way first, then the state, the MCP menu, the quota;
     // smaller steps would take a fraction of a pixel, enough for an ellipsis.
     <footer className="flex h-8 shrink-0 items-center gap-x-2 px-4 @md:gap-x-3 text-[length:max(11px,calc(var(--text-xs)-2px))] whitespace-nowrap text-muted-foreground">
-      <span className="flex min-w-1.5 shrink-[1e10] items-center gap-1.5">
+      <span
+        className={cn(
+          "flex min-w-1.5 shrink-[1e10] items-center gap-1.5",
+          state === "Working" && "animate-pulse",
+        )}
+      >
         <span
           className={cn("size-1.5 shrink-0 rounded-full", STATE_COLORS[state])}
         />

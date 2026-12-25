@@ -55,6 +55,8 @@ const MARKDOWN_STYLE = cn(
   "[&_[data-streamdown=ordered-list]]:list-outside [&_[data-streamdown=ordered-list]]:pl-[1.75em]",
   "[&_[data-streamdown=unordered-list]]:list-outside [&_[data-streamdown=unordered-list]]:pl-[1.75em]",
   "marker:text-pi-muted",
+  // Code has to stand out from the card: lighter in a line, sunken in a block.
+  "[&_:not(pre)>code]:bg-foreground/10 [&_.not-prose]:bg-background",
   // Tables are bare: only the lines between the rows.
   "[&_[data-streamdown=table-wrapper]]:my-3 [&_[data-streamdown=table-wrapper]]:border-0 [&_[data-streamdown=table-wrapper]]:bg-transparent [&_[data-streamdown=table-wrapper]]:p-0",
   "[&_[data-streamdown=table-wrapper]>div]:rounded-none [&_[data-streamdown=table-wrapper]>div]:border-0 [&_[data-streamdown=table-wrapper]>div]:bg-transparent",
@@ -79,7 +81,8 @@ const TextPart = memo(function TextPart({
   textRef.current = text;
   const copyText = useCallback(() => textRef.current, []);
   return (
-    <div className="group/copy">
+    // A card, so that the start and the end of a reply stand out from the work.
+    <div className="group/copy rounded-[10px] border border-border bg-pi-surface px-3 py-2.5">
       {/* A float: the first line ends before it, and it needs no row. */}
       <PiCopyButton
         text={copyText}

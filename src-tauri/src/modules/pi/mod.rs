@@ -174,6 +174,7 @@ pub async fn pi_rpc_spawn(
     profile: Option<String>,
     session_id: Option<String>,
     cwd: String,
+    space_id: Option<String>,
     workspace: Option<WorkspaceEnv>,
     extension_screens: Option<bool>,
     on_message: Channel<Response>,
@@ -212,11 +213,15 @@ pub async fn pi_rpc_spawn(
             session_id.as_deref(),
             host_extension.as_deref(),
         )?;
+        let mut envs: Vec<(&str, &str)> = launch.envs.to_vec();
+        if let Some(space_id) = space_id.as_deref() {
+            envs.push(("TERAX_SPACE_ID", space_id));
+        }
         session::spawn(
             id,
             &launch.binary,
             &launch.args,
-            launch.envs,
+            &envs,
             &cwd,
             move |record| on_message.send(Response::new(record)).is_ok(),
             move |exit| {

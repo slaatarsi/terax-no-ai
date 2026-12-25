@@ -14,7 +14,12 @@ vi.mock("@/modules/workspace", () => ({
   currentWorkspaceEnv: () => ({ kind: "local" }),
 }));
 
-const config = { profile: null, sessionId: null, cwd: "C:/work" };
+const config = {
+  profile: null,
+  sessionId: null,
+  cwd: "C:/work",
+  spaceId: "s1",
+};
 const callbacks = { onEvent: vi.fn(), onExit: vi.fn() };
 
 let resolveSpawn: (id: number) => void;

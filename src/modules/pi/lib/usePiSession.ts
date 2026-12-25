@@ -85,7 +85,10 @@ function startsNewSession(event: PiRecord): boolean {
   );
 }
 
-/** Starts Pi with the first `config` it gets; later values are ignored. */
+/**
+ * Starts Pi with the first `config` it gets; later values are ignored, except
+ * that a restart uses the space the tab is in by then.
+ */
 export function usePiSession(config: PiSpawnConfig) {
   const [spawn, setSpawn] = useState(config);
   const [state, dispatch] = useReducer(reduceSession, initialSession);
@@ -206,6 +209,7 @@ export function usePiSession(config: PiSpawnConfig) {
   const restart = () =>
     setSpawn({
       ...spawn,
+      spaceId: config.spaceId,
       sessionId: resumableSessionId(state.conversation, spawn.sessionId),
     });
 
