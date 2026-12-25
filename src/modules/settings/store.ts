@@ -12,16 +12,16 @@ export type TerminalCursorStyle = "bar" | "block" | "underline";
 
 /** Also in `chime.rs`, which makes them. */
 export const NOTIFICATION_SOUNDS = [
-  "beacon",
-  "aurora",
-  "kalimba",
-  "marimba",
-  "droplet",
-  "crystal",
-  "temple",
-  "sonar",
-  "orbit",
-  "harp",
+  "pearl",
+  "velvet",
+  "opal",
+  "dew",
+  "halo",
+  "ember",
+  "silk",
+  "lumen",
+  "haven",
+  "petal",
 ] as const;
 
 export type NotificationSound = (typeof NOTIFICATION_SOUNDS)[number];
@@ -304,7 +304,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   piTerminalFont: true,
   piExpandWork: false,
   piNotifications: true,
-  piNotificationSound: "beacon",
+  piNotificationSound: "pearl",
   terminalScrollback: TERMINAL_SCROLLBACK_DEFAULT,
   confirmCloseRunningTerminal: true,
   lastWslDistro: null,
