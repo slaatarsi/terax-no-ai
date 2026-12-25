@@ -154,6 +154,7 @@ pub async fn pty_open(
     blocks: Option<bool>,
     shell: Option<String>,
     pane_id: Option<u32>,
+    space_id: Option<String>,
     presentation: Option<PresentationClass>,
 ) -> Result<u32, String> {
     let workspace = WorkspaceEnv::from_option(workspace);
@@ -163,7 +164,7 @@ pub async fn pty_open(
     let control_env = if workspace.is_wsl() {
         None
     } else {
-        pane_id.and_then(|pane_id| control.shell_env(pane_id))
+        pane_id.and_then(|pane_id| control.shell_env(pane_id, space_id))
     };
     let id = state.next_id.fetch_add(1, Ordering::Relaxed);
     let owner: Arc<str> = Arc::from(webview.label());

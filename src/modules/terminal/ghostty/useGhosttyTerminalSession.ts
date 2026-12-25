@@ -65,6 +65,7 @@ type GhosttySession = {
   readonly backend: GhosttyBackend;
   initialCwd: string | undefined;
   requireCwd: boolean;
+  spaceId: string | undefined;
   lastCwd: string | null;
   model: GhosttyTerminalModelApi | null;
   surface: GhosttySurface | null;
@@ -107,6 +108,7 @@ const oscClipboard = new LatestClipboardWrite(writeTerminalClipboard);
 
 type Options = {
   leafId: number;
+  spaceId?: string;
   backend: GhosttyBackend;
   container: React.RefObject<HTMLDivElement | null>;
   visible: boolean;
@@ -121,6 +123,7 @@ type Options = {
 
 export function useGhosttyTerminalSession({
   leafId,
+  spaceId,
   backend,
   container,
   visible,
@@ -155,6 +158,8 @@ export function useGhosttyTerminalSession({
   callbackRef.current = { onSearchReady, onExit, onCwd };
   const initialCwdRef = useRef(initialCwd);
   const requireCwdRef = useRef(requireCwd);
+  const spaceIdRef = useRef(spaceId);
+  spaceIdRef.current = spaceId;
 
   useEffect(() => {
     const session = ensureSession(
@@ -163,6 +168,7 @@ export function useGhosttyTerminalSession({
       initialCwdRef.current,
       fontRef.current,
       requireCwdRef.current,
+      spaceIdRef.current,
     );
     if (blocks) ensureGhosttyBlocks(leafId);
     const node = container.current;
@@ -203,6 +209,7 @@ export function useGhosttyTerminalSession({
       initialCwdRef.current,
       undefined,
       requireCwdRef.current,
+      spaceIdRef.current,
     );
     session.visible = visible;
     session.focused = focused;
@@ -534,6 +541,7 @@ function ensureSession(
   initialCwd?: string,
   font?: TerminalFontSpec,
   requireCwd = false,
+  spaceId?: string,
 ): GhosttySession {
   const existing = sessions.get(leafId);
   if (existing) {
@@ -555,6 +563,7 @@ function ensureSession(
     backend,
     initialCwd,
     requireCwd,
+    spaceId,
     lastCwd: null,
     model: null,
     surface: null,
@@ -852,6 +861,7 @@ async function initializeSessionGeneration(
     preferences.terminalShell || undefined,
     session.leafId,
     session.requireCwd,
+    session.spaceId,
   );
   if (session.disposed || generation !== session.generation) {
     await pty.close();

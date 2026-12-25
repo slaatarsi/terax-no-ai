@@ -29,6 +29,7 @@ export type TerminalPaneHandle = {
 export type TerminalPaneProps = {
   /** Stable identifier for this leaf (passed back through callbacks). */
   leafId: number;
+  spaceId?: string;
   /** Tab containing this pane is on screen. */
   visible: boolean;
   /** This leaf is the active pane within its tab and receives auto-focus. */
@@ -56,6 +57,7 @@ const GhosttyTerminalPane = memo(
   >(function GhosttyTerminalPane(
     {
       leafId,
+      spaceId,
       visible,
       focused = true,
       initialCwd,
@@ -76,6 +78,7 @@ const GhosttyTerminalPane = memo(
     const { resolvedMode, activeTheme } = useTheme();
     const session = useGhosttyTerminalSession({
       leafId,
+      spaceId,
       backend,
       container: containerRef,
       visible,

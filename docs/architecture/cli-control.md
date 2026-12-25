@@ -42,7 +42,7 @@ Security properties:
 - File paths are canonicalized and required to reference a regular file inside an authorized workspace before the editor is opened. The separate `open_directory` operation deliberately authorizes its explicitly requested directory as a workspace; authenticated token holders therefore have the same directory-opening authority as a user-selected terminal.
 - The descriptor is removed only when it still belongs to the exiting process, so an older instance cannot delete a newer instance's endpoint.
 
-The token is injected into Terax-spawned native shells together with `TERAX_PANE_ID`. Manually launched child processes inherit the caller context, which gives them the same local UI-control capability as the terminal that launched them. This is ordinary process inheritance, not built-in agent orchestration. Tokens must never be logged or added to command output.
+The token is injected into Terax-spawned native shells together with `TERAX_PANE_ID` and `TERAX_SPACE_ID` (the space the terminal was opened in). Manually launched child processes inherit the caller context, which gives them the same local UI-control capability as the terminal that launched them. This is ordinary process inheritance, not built-in agent orchestration. Tokens must never be logged or added to command output.
 
 ## Command discovery inside a PTY
 

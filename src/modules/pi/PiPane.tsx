@@ -53,6 +53,7 @@ import { PiSubagents } from "./PiSubagents";
 
 type Props = {
   tabId: number;
+  spaceId: string;
   profile: string | null;
   sessionId: string | null;
   cwd: string;
@@ -68,6 +69,7 @@ type Props = {
 
 export function PiPane({
   tabId,
+  spaceId,
   profile,
   sessionId,
   cwd,
@@ -84,6 +86,7 @@ export function PiPane({
     profile,
     sessionId,
     cwd,
+    spaceId,
   });
   const onTitleRef = useRef(onTitle);
   onTitleRef.current = onTitle;

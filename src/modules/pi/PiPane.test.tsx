@@ -85,6 +85,7 @@ it("starts in the starting state with a labelled conversation", () => {
   const html = renderToString(
     <PiPane
       tabId={1}
+      spaceId="s1"
       profile="pi-work"
       sessionId={null}
       cwd="C:\work\project"
