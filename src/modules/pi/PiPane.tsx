@@ -27,7 +27,7 @@ import type { PiDialogRequest } from "./lib/protocol";
 import { newestRun } from "./lib/sequence";
 import { reportPiTabSession } from "./lib/sessions";
 import { subagentReport } from "./lib/subagents";
-import { tabStatus, usePiTabStatusStore } from "./lib/tabStatus";
+import { canReload, tabStatus, usePiTabStatusStore } from "./lib/tabStatus";
 import { piTextStyle } from "./lib/textStyle";
 import { type PiSessionView, usePiSession } from "./lib/usePiSession";
 import { useTerminalTextStyle } from "./lib/useTerminalTextStyle";
@@ -272,8 +272,10 @@ export function PiPaneView({
           home={home}
           visible={visible}
           status={conversation.status}
+          canReload={canReload(conversation, startError)}
           onOpenWorktree={onOpenWorktree}
           onSend={onSend}
+          onReload={onRestart}
           onPickSession={onPickSession}
         />
         <div className="relative flex min-h-0 flex-1 flex-col">

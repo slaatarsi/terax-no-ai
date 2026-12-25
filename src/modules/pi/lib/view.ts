@@ -322,7 +322,9 @@ export function resumableSessionId(
       item.kind === "user" ||
       (item.kind === "assistant" && item.stopReason !== null),
   );
-  return saved ? (conversation.sessionId ?? startedWith) : startedWith;
+  const current = conversation.sessionId ?? startedWith;
+  // An unsaved session that `/new` opened must not lead back to the old one.
+  return saved || current === startedWith ? current : null;
 }
 
 /** Warnings and errors after `lastId`; all of them if it is not in the list. */

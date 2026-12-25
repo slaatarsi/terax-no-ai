@@ -24,6 +24,16 @@ export function tabStatus(conversation: PiConversation): PiTabStatus | null {
   return items.some((item) => item.kind === "assistant") ? "done" : null;
 }
 
+/** False while a restart of Pi would cut off its start or its work. */
+export function canReload(
+  conversation: PiConversation,
+  startError: string | null,
+): boolean {
+  const { status } = conversation;
+  if (startError !== null || status === "exited") return true;
+  return status === "idle" && tabStatus(conversation) !== "working";
+}
+
 type State = {
   statuses: Record<number, PiTabStatus | null>;
   setStatus: (tabId: number, status: PiTabStatus | null) => void;
